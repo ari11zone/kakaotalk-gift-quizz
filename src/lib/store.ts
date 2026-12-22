@@ -911,7 +911,7 @@ export const quizStore = {
 
     if (isCloudEnabled()) {
       const res = await supabaseFetch(
-        "kpq_quizzes?select=data&order=pinned.desc,pinned_at.desc.nullslast,created_at.desc"
+        "kpq_quizzes?select=data&order=pinned.desc,pinned_at.asc.nullslast,created_at.asc"
       );
       if (!res.ok) return [];
       const rows = (await res.json()) as { data: Quiz }[];
@@ -935,11 +935,11 @@ export const quizStore = {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       if (a.pinned && b.pinned) {
         return (
-          new Date(b.pinnedAt || b.createdAt).getTime() -
-          new Date(a.pinnedAt || a.createdAt).getTime()
+          new Date(a.pinnedAt || a.createdAt).getTime() -
+          new Date(b.pinnedAt || b.createdAt).getTime()
         );
       }
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
     });
 
     return items;
