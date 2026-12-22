@@ -1,0 +1,429 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Check,
+  CopyPlus,
+  ExternalLink,
+  Eye,
+  Flame,
+  Gift,
+  LayoutDashboard,
+  Link2,
+  Pin,
+  PinOff,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import { QUIZ_THEMES } from "@/lib/presets";
+import { QuizListItem } from "@/lib/types";
+
+type FilterTab = "all" | "open" | "closed" | "pinned";
+
+const QUIZ_TYPE_LABEL: Record<string, string> = {
+  text: "주관식",
+  choice: "객관식",
+  chosung: "초성 퀴즈",
+};
+
+export default function QuizListPage() {
+  const [quizzes, setQuizzes] = useState<QuizListItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<FilterTab>("all");
+  const [search, setSearch] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2800);
+  };
+
+  const fetchList = useCallback(async () => {
+    try {
+      const res = await fetch("/api/quizzes", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.quizzes)) {
+        setQuizzes(data.quizzes as QuizListItem[]);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchList();
+  }, [fetchList]);
+
+  const handleTogglePin = async (item: QuizListItem) => {
+    setBusyId(item.id);
+    try {
+      const res = await fetch(`/api/quizzes/${item.id}/pin`, { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        showToast(
+          data.pinned
+            ? `"${item.title}" 퀴즈를 상단에 고정했어요 📌`
+            : `"${item.title}" 고정을 해제했어요`
+        );
+        await fetchList();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDuplicate = async (item: QuizListItem) => {
+    setBusyId(item.id);
+    try {
+      const res = await fetch(`/api/quizzes/${item.id}/duplicate`, {
+        method: "POST",
+      });
+      if (res.ok) {
+        showToast(`"${item.title}" 퀴즈를 복사했어요! 새 링크로 바로 공유할 수 있어요 📋`);
+        await fetchList();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (item: QuizListItem) => {
+    if (
+      !window.confirm(
+        `"${item.title}" 퀴즈와 업로드된 기프티콘을 영구 삭제할까요?`
+      )
+    ) {
+      return;
+    }
+    setBusyId(item.id);
+    try {
+      const res = await fetch(`/api/quizzes/${item.id}`, { method: "DELETE" });
+      if (res.ok) {
+        setQuizzes((prev) => prev.filter((q) => q.id !== item.id));
+        showToast(`"${item.title}" 퀴즈가 삭제되었어요 🗑️`);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCopyShareLink = async (item: QuizListItem) => {
+    const url = `${window.location.origin}/q/${item.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(item.id);
+      showToast("참여자 공유 링크가 복사되었어요! 카톡방에 붙여넣으세요 🔗");
+      setTimeout(() => {
+        setCopiedId((prev) => (prev === item.id ? null : prev));
+      }, 2000);
+    } catch {
+      showToast(`링크: ${url}`);
+    }
+  };
+
+  const counts = useMemo(() => {
+    return {
+      all: quizzes.length,
+      open: quizzes.filter((q) => q.status === "OPEN").length,
+      closed: quizzes.filter((q) => q.status === "CLOSED").length,
+      pinned: quizzes.filter((q) => q.pinned).length,
+    };
+  }, [quizzes]);
+
+  const filteredQuizzes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return quizzes.filter((item) => {
+      if (filter === "open" && item.status !== "OPEN") return false;
+      if (filter === "closed" && item.status !== "CLOSED") return false;
+      if (filter === "pinned" && !item.pinned) return false;
+      if (q) {
+        return (
+          item.title.toLowerCase().includes(q) ||
+          item.question.toLowerCase().includes(q) ||
+          item.hostName.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [filter, quizzes, search]);
+
+  return (
+    <main className="min-h-screen bg-[#F8F9FB] pb-20">
+      {/* Header */}
+      <header className="sticky top-0 z-20 border-b border-zinc-200/80 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-600 hover:text-zinc-900"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            홈
+          </Link>
+          <h1 className="text-sm font-black text-zinc-900">
+            📋 내가 만든 퀴즈 목록
+          </h1>
+          <Link
+            href="/create"
+            className="inline-flex items-center gap-1 rounded-full bg-[#FEE500] px-3.5 py-1.5 text-xs font-black text-[#191919] shadow-sm hover:bg-[#F5DC00]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            새 퀴즈
+          </Link>
+        </div>
+      </header>
+
+      {/* Toast */}
+      {toast ? (
+        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 animate-pop-in">
+          <div className="rounded-full bg-zinc-900 px-5 py-3 text-xs font-bold text-white shadow-xl">
+            {toast}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="mx-auto mt-6 max-w-4xl space-y-5 px-4">
+        {/* Filter & Search Bar */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: "all", label: `전체 (${counts.all})` },
+                { id: "open", label: `진행 중 (${counts.open})` },
+                { id: "closed", label: `마감됨 (${counts.closed})` },
+                { id: "pinned", label: `📌 고정됨 (${counts.pinned})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                  filter === tab.id
+                    ? "bg-zinc-900 text-[#FEE500]"
+                    : "bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-50"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-60">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="제목, 문제 검색..."
+              className="w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 py-2 text-xs focus:border-zinc-900 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* List Content */}
+        {loading ? (
+          <div className="rounded-3xl border border-zinc-200 bg-white py-16 text-center text-sm font-semibold text-zinc-400">
+            퀴즈 목록을 불러오는 중...
+          </div>
+        ) : quizzes.length === 0 ? (
+          <div className="rounded-3xl border border-zinc-200 bg-white px-6 py-16 text-center space-y-4">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-600">
+              <Gift className="h-7 w-7" />
+            </div>
+            <div>
+              <p className="text-base font-black text-zinc-900">
+                아직 만든 퀴즈가 없어요!
+              </p>
+              <p className="mt-1 text-sm text-zinc-500">
+                첫 번째 선착순 경품 퀴즈를 만들어 단톡방에 공유해 보세요.
+              </p>
+            </div>
+            <Link
+              href="/create"
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-[#FEE500] px-6 py-3 text-sm font-black text-[#191919] shadow-sm hover:bg-[#F5DC00]"
+            >
+              <Sparkles className="h-4 w-4" />
+              첫 퀴즈 만들기
+            </Link>
+          </div>
+        ) : filteredQuizzes.length === 0 ? (
+          <div className="rounded-3xl border border-zinc-200 bg-white py-14 text-center text-sm font-semibold text-zinc-400">
+            조건에 맞는 퀴즈가 없습니다.
+          </div>
+        ) : (
+          <div className="space-y-3.5">
+            {filteredQuizzes.map((item) => {
+              const theme = QUIZ_THEMES[item.themeId] ?? QUIZ_THEMES.kakao;
+              const isBusy = busyId === item.id;
+
+              return (
+                <article
+                  key={item.id}
+                  className={`overflow-hidden rounded-3xl border bg-white shadow-sm transition ${
+                    item.pinned
+                      ? "border-amber-300 ring-2 ring-amber-200/60"
+                      : "border-zinc-200/80"
+                  }`}
+                >
+                  {/* Top theme bar */}
+                  <div className={`h-2 w-full bg-gradient-to-r ${theme.gradient}`} />
+
+                  <div className="p-5 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {item.pinned ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-black text-amber-900">
+                              <Pin className="h-3 w-3 fill-amber-700" />
+                              고정됨
+                            </span>
+                          ) : null}
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${
+                              item.status === "OPEN"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-zinc-900 text-white"
+                            }`}
+                          >
+                            {item.status === "OPEN" ? "● 진행 중" : "🏁 마감됨"}
+                          </span>
+                          <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-bold text-zinc-600">
+                            {QUIZ_TYPE_LABEL[item.quizType] ?? item.quizType}
+                          </span>
+                          <span className="text-[11px] text-zinc-400">
+                            {new Date(item.createdAt).toLocaleString("ko-KR", {
+                              month: "short",
+                              day: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+
+                        <h2 className="text-lg font-black text-zinc-900 truncate">
+                          {item.title}
+                        </h2>
+                        <p className="text-xs text-zinc-500 line-clamp-1">
+                          Q. {item.question}
+                        </p>
+                      </div>
+
+                      {/* Quick Icon Actions: Pin / Duplicate / Delete */}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleTogglePin(item)}
+                          title={item.pinned ? "고정 해제" : "상단에 고정"}
+                          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+                            item.pinned
+                              ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                              : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50"
+                          }`}
+                        >
+                          {item.pinned ? (
+                            <>
+                              <PinOff className="h-3.5 w-3.5" />
+                              해제
+                            </>
+                          ) : (
+                            <>
+                              <Pin className="h-3.5 w-3.5" />
+                              고정
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleDuplicate(item)}
+                          title="이 퀴즈를 새 퀴즈로 복사(복제)"
+                          className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer disabled:opacity-50"
+                        >
+                          <CopyPlus className="h-3.5 w-3.5 text-violet-600" />
+                          복사
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleDelete(item)}
+                          title="퀴즈 삭제"
+                          className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          삭제
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Stats + Navigation Footer */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-3.5">
+                      <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-zinc-600">
+                        <span className="inline-flex items-center gap-1 text-amber-800">
+                          <Gift className="h-3.5 w-3.5 text-amber-500" />
+                          남은 선물 {item.remainingPrizes}/{item.totalPrizes}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Eye className="h-3.5 w-3.5 text-zinc-400" />
+                          조회 {item.viewCount}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-rose-600">
+                          <Flame className="h-3.5 w-3.5" />
+                          오답 {item.wrongAttemptCount}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyShareLink(item)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#FEE500] px-3 py-1.5 text-xs font-black text-[#191919] hover:bg-[#F5DC00] cursor-pointer"
+                        >
+                          {copiedId === item.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-700" />
+                              복사됨!
+                            </>
+                          ) : (
+                            <>
+                              <Link2 className="h-3.5 w-3.5" />
+                              공유 링크 복사
+                            </>
+                          )}
+                        </button>
+                        <Link
+                          href={`/q/${item.id}`}
+                          className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-zinc-50"
+                        >
+                          열기
+                          <ExternalLink className="h-3 w-3" />
+                        </Link>
+                        <Link
+                          href={`/manage/${item.adminToken}`}
+                          className="inline-flex items-center gap-1 rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-zinc-800"
+                        >
+                          <LayoutDashboard className="h-3.5 w-3.5 text-[#FEE500]" />
+                          관전/관리
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
