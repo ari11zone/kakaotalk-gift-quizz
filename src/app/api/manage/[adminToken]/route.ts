@@ -1,4 +1,9 @@
 import { NextResponse } from "next/server";
+import {
+  buildHostCookieOptions,
+  createHostSessionToken,
+  hashHostPassword,
+} from "@/lib/auth";
 import { CreatePrizeInput, CreateQuizInput, quizStore } from "@/lib/store";
 import { DistributionMode, QuizType, ThemeId } from "@/lib/types";
 
@@ -17,6 +22,7 @@ interface RawPrizeMeta {
 }
 
 interface RawUpdatePayload {
+  hostPassword?: string;
   title?: string;
   hostName?: string;
   ogTitle?: string;
@@ -151,7 +157,12 @@ export async function PUT(
       });
     }
 
+    const trimmedPassword = body.hostPassword?.trim() ?? "";
+    const nextPasswordHash =
+      trimmedPassword.length >= 2 ? hashHostPassword(trimmedPassword) : undefined;
+
     const input: CreateQuizInput = {
+      hostPasswordHash: nextPasswordHash,
       title: body.title.trim(),
       hostName: body.hostName?.trim() || "익명의 출제자",
       ogTitle: body.ogTitle?.trim() || body.title.trim(),
@@ -191,13 +202,20 @@ export async function PUT(
       );
     }
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       id: updated.id,
       adminToken: updated.adminToken,
       sharePath: `/q/${updated.id}`,
       managePath: `/manage/${updated.adminToken}`,
       updated: true,
     });
+    if (nextPasswordHash) {
+      res.cookies.set({
+        ...buildHostCookieOptions(),
+        value: createHostSessionToken(nextPasswordHash),
+      });
+    }
+    return res;
   } catch (error) {
     console.error("Failed to update quiz:", error);
     return NextResponse.json(

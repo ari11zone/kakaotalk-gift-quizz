@@ -9,10 +9,13 @@ import {
   CopyPlus,
   ExternalLink,
   Eye,
+  EyeOff,
   Flame,
   Gift,
   LayoutDashboard,
   Link2,
+  Lock,
+  LogOut,
   Megaphone,
   Pencil,
   Pin,
@@ -46,6 +49,11 @@ const QUIZ_TYPE_LABEL: Record<string, string> = {
 export default function QuizListPage() {
   const [quizzes, setQuizzes] = useState<QuizListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [needsAuth, setNeedsAuth] = useState(false);
+  const [passwordInput, setPasswordInput] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
   const [filter, setFilter] = useState<FilterTab>("all");
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -62,14 +70,56 @@ export default function QuizListPage() {
   const fetchList = useCallback(async () => {
     try {
       const res = await fetch("/api/quizzes", { cache: "no-store" });
+      if (res.status === 401) {
+        setNeedsAuth(true);
+        setQuizzes([]);
+        return;
+      }
       const data = await res.json();
       if (res.ok && Array.isArray(data.quizzes)) {
+        setNeedsAuth(false);
         setQuizzes(data.quizzes as QuizListItem[]);
       }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    if (passwordInput.trim().length < 2) {
+      setAuthError("출제자 비밀번호를 2자 이상 입력해 주세요.");
+      return;
+    }
+    setAuthSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/host", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: passwordInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || "인증에 실패했습니다.");
+        return;
+      }
+      setPasswordInput("");
+      setLoading(true);
+      await fetchList();
+    } catch {
+      setAuthError("네트워크 오류가 발생했습니다.");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleLock = async () => {
+    await fetch("/api/auth/host", { method: "DELETE" });
+    setQuizzes([]);
+    setNeedsAuth(true);
+    showToast("🔒 출제자 목록을 잠갔습니다.");
+  };
 
   useEffect(() => {
     void fetchList();
@@ -207,15 +257,28 @@ export default function QuizListPage() {
           <h1 className="text-sm font-black text-zinc-900">
             📋 내가 만든 퀴즈 목록
           </h1>
-          <Link
-            href="/create"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-full bg-[#FEE500] px-3.5 py-1.5 text-xs font-black text-[#191919] shadow-sm hover:bg-[#F5DC00]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            새 퀴즈
-          </Link>
+          <div className="flex items-center gap-2">
+            {!needsAuth ? (
+              <button
+                type="button"
+                onClick={() => void handleLock()}
+                title="목록 잠그기 (로그아웃)"
+                className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-600 hover:bg-zinc-50 cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                잠금
+              </button>
+            ) : null}
+            <Link
+              href="/create"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-full bg-[#FEE500] px-3.5 py-1.5 text-xs font-black text-[#191919] shadow-sm hover:bg-[#F5DC00]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              새 퀴즈
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -229,10 +292,77 @@ export default function QuizListPage() {
       ) : null}
 
       <div className="mx-auto mt-6 max-w-4xl space-y-5 px-4">
-        {/* Host 1-Minute Reminder Bar for Scheduled Quizzes */}
-        <ScheduledReminderBar items={scheduledTargets} onCopied={showToast} />
+        {needsAuth ? (
+          <div className="mx-auto mt-10 max-w-md rounded-3xl border border-zinc-200 bg-white p-7 shadow-lg text-center space-y-5">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+              <Lock className="h-7 w-7" />
+            </div>
+            <div>
+              <h2 className="text-xl font-black text-zinc-900">
+                출제자 전용 퀴즈 목록
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
+                퀴즈를 만들 때 설정한 <strong>출제자 비밀번호</strong>를 입력하면
+                내가 만든 퀴즈 목록만 안전하게 확인할 수 있습니다.
+              </p>
+            </div>
 
-        {/* Filter & Search Bar */}
+            {authError ? (
+              <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-600">
+                ⚠️ {authError}
+              </p>
+            ) : null}
+
+            <form onSubmit={handleUnlock} className="space-y-3">
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="출제자 비밀번호 입력"
+                  className="w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 pr-10 text-sm font-bold focus:border-zinc-900 focus:bg-white focus:outline-none"
+                  autoFocus
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              <button
+                type="submit"
+                disabled={authSubmitting}
+                className="w-full rounded-2xl bg-[#FEE500] py-3.5 text-sm font-black text-[#191919] shadow-sm hover:bg-[#F5DC00] disabled:opacity-60 cursor-pointer"
+              >
+                {authSubmitting ? "확인 중..." : "내 퀴즈 목록 열기 🔓"}
+              </button>
+            </form>
+
+            <p className="text-[11px] text-zinc-400">
+              아직 만든 퀴즈가 없나요?{" "}
+              <Link
+                href="/create"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-zinc-700 underline"
+              >
+                새 퀴즈 만들기 →
+              </Link>
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Host 1-Minute Reminder Bar for Scheduled Quizzes */}
+            <ScheduledReminderBar items={scheduledTargets} onCopied={showToast} />
+
+            {/* Filter & Search Bar */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap gap-1.5">
             {(
@@ -540,6 +670,8 @@ export default function QuizListPage() {
               );
             })}
           </div>
+        )}
+          </>
         )}
       </div>
     </main>

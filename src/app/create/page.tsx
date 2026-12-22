@@ -8,9 +8,12 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  Eye,
+  EyeOff,
   Gift,
   ImagePlus,
   LayoutDashboard,
+  Lock,
   Plus,
   Shuffle,
   Sparkles,
@@ -71,6 +74,9 @@ function CreateQuizContent() {
   const [loadingSource, setLoadingSource] = useState(Boolean(sourceToken));
   const [title, setTitle] = useState("");
   const [hostName, setHostName] = useState("");
+  const [hostPassword, setHostPassword] = useState("");
+  const [showHostPassword, setShowHostPassword] = useState(false);
+  const [hasHostSession, setHasHostSession] = useState(false);
   const [themeId, setThemeId] = useState<ThemeId>("kakao");
 
   // Question
@@ -122,6 +128,16 @@ function CreateQuizContent() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedQuizResult | null>(null);
+
+  // Check if host already has an active password session
+  useEffect(() => {
+    fetch("/api/auth/host", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.authenticated) setHasHostSession(true);
+      })
+      .catch(() => {});
+  }, []);
 
   // Pre-fill form when editing (?edit=adminToken) or copying (?copyFrom=adminToken)
   useEffect(() => {
@@ -314,6 +330,10 @@ function CreateQuizContent() {
       setError("퀴즈 제목을 입력해 주세요.");
       return;
     }
+    if (!isEditMode && !hasHostSession && hostPassword.trim().length < 2) {
+      setError("내 퀴즈 목록 보호를 위해 출제자 비밀번호(2자 이상)를 입력해 주세요.");
+      return;
+    }
     if (!question.trim()) {
       setError("퀴즈 문제를 입력해 주세요.");
       return;
@@ -336,6 +356,7 @@ function CreateQuizContent() {
       const formData = new FormData();
       const payload = {
         sourceAdminToken: copyFromToken || undefined,
+        hostPassword: hostPassword.trim() || undefined,
         title: title.trim(),
         hostName: hostName.trim() || "익명의 출제자",
         ogTitle: ogTitle.trim() || title.trim(),
@@ -615,6 +636,51 @@ function CreateQuizContent() {
                   className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm focus:border-zinc-900 focus:bg-white focus:outline-none"
                 />
               </div>
+            </div>
+
+            {/* 출제자 비밀번호 (내 목록 보호용) */}
+            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-xs font-extrabold text-zinc-800">
+                  <Lock className="h-3.5 w-3.5 text-amber-600" />
+                  출제자 비밀번호 (내 퀴즈 목록 잠금용)
+                  {!isEditMode && !hasHostSession ? " *" : " (선택)"}
+                </label>
+                {hasHostSession ? (
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-700">
+                    ✓ 로그인됨 (비워두면 기존 비밀번호 유지)
+                  </span>
+                ) : null}
+              </div>
+              <div className="relative">
+                <input
+                  type={showHostPassword ? "text" : "password"}
+                  value={hostPassword}
+                  onChange={(e) => setHostPassword(e.target.value)}
+                  placeholder={
+                    isEditMode || hasHostSession
+                      ? "변경할 경우에만 새 비밀번호 입력 (비워두면 유지)"
+                      : "예: 1234 (2자 이상, 내 퀴즈 목록 열 때 사용)"
+                  }
+                  className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 pr-10 text-sm focus:border-zinc-900 focus:outline-none"
+                  required={!isEditMode && !hasHostSession}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowHostPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                  aria-label="비밀번호 표시 전환"
+                >
+                  {showHostPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              <p className="text-[11px] text-zinc-500">
+                🔒 다른 친구가 <code>/quizzes</code> 주소로 들어와도 비밀번호를 모르면 내 퀴즈 목록과 정답을 절대 볼 수 없습니다. 같은 비밀번호를 쓰면 내 퀴즈들이 한 목록에 모입니다.
+              </p>
             </div>
 
             <div>

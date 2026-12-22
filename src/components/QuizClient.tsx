@@ -185,6 +185,24 @@ export function QuizClient({ initialQuiz }: QuizClientProps) {
     return () => clearInterval(timer);
   }, [openAtMs, quiz.title, waitAlarmEnabled]);
 
+  // Once scheduled openAt has passed, fetch the real unredacted question from server!
+  const unlockedFetchRef = useRef(false);
+  useEffect(() => {
+    if (!isWaitingForOpen && quiz.isScheduledLocked && !unlockedFetchRef.current) {
+      unlockedFetchRef.current = true;
+      fetch(`/api/quizzes/${quiz.id}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.quiz) {
+            setQuiz(data.quiz as PublicQuizView);
+          }
+        })
+        .catch(() => {
+          unlockedFetchRef.current = false;
+        });
+    }
+  }, [isWaitingForOpen, quiz.id, quiz.isScheduledLocked]);
+
   // Cooldown ticker
   useEffect(() => {
     if (cooldownLeft <= 0) return;

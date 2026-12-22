@@ -1,4 +1,10 @@
 import { NextResponse } from "next/server";
+import {
+  buildHostCookieOptions,
+  createHostSessionToken,
+  getAuthenticatedHostHash,
+  hashHostPassword,
+} from "@/lib/auth";
 import { CreatePrizeInput, CreateQuizInput, quizStore } from "@/lib/store";
 import { DistributionMode, QuizType, ThemeId } from "@/lib/types";
 
@@ -6,7 +12,14 @@ export const runtime = "nodejs";
 
 export async function GET() {
   try {
-    const quizzes = await quizStore.listQuizzes();
+    const hostHash = await getAuthenticatedHostHash();
+    if (!hostHash) {
+      return NextResponse.json(
+        { error: "출제자 비밀번호 인증이 필요합니다.", requiresAuth: true },
+        { status: 401 }
+      );
+    }
+    const quizzes = await quizStore.listQuizzes(hostHash);
     return NextResponse.json({ quizzes });
   } catch (error) {
     console.error("Failed to list quizzes:", error);
@@ -31,6 +44,7 @@ interface RawPrizeMeta {
 
 interface RawQuizPayload {
   sourceAdminToken?: string;
+  hostPassword?: string;
   title?: string;
   hostName?: string;
   ogTitle?: string;
@@ -68,6 +82,19 @@ export async function POST(request: Request) {
     }
 
     const body = JSON.parse(rawPayload) as RawQuizPayload;
+
+    const existingHostHash = await getAuthenticatedHostHash();
+    const trimmedPassword = body.hostPassword?.trim() ?? "";
+    let hostPasswordHash = existingHostHash ?? undefined;
+    if (trimmedPassword.length >= 2) {
+      hostPasswordHash = hashHostPassword(trimmedPassword);
+    }
+    if (!hostPasswordHash) {
+      return NextResponse.json(
+        { error: "내 퀴즈 목록 보호를 위해 출제자 비밀번호(2자 이상)를 입력해 주세요." },
+        { status: 400 }
+      );
+    }
 
     if (!body.title?.trim()) {
       return NextResponse.json({ error: "퀴즈 제목을 입력해 주세요." }, { status: 400 });
@@ -174,6 +201,7 @@ export async function POST(request: Request) {
     }
 
     const input: CreateQuizInput = {
+      hostPasswordHash,
       title: body.title.trim(),
       hostName: body.hostName?.trim() || "익명의 출제자",
       ogTitle: body.ogTitle?.trim() || body.title.trim(),
@@ -207,7 +235,7 @@ export async function POST(request: Request) {
 
     const created = await quizStore.createQuiz(input);
 
-    return NextResponse.json(
+    const res = NextResponse.json(
       {
         id: created.id,
         adminToken: created.adminToken,
@@ -216,6 +244,12 @@ export async function POST(request: Request) {
       },
       { status: 201 }
     );
+    // Automatically sign in the host for their own quiz list
+    res.cookies.set({
+      ...buildHostCookieOptions(),
+      value: createHostSessionToken(hostPasswordHash),
+    });
+    return res;
   } catch (error) {
     console.error("Failed to create quiz:", error);
     return NextResponse.json(

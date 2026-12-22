@@ -32,6 +32,7 @@ export interface WrongAttempt {
 export interface Quiz {
   id: string;
   adminToken: string;
+  hostPasswordHash?: string;
   title: string;
   hostName: string;
   ogTitle: string;
@@ -53,6 +54,7 @@ export interface Quiz {
   maxAttemptsPerUser: number;
   wrongMessages: string[];
   openAt?: string;
+  isScheduledLocked?: boolean;
   distributionMode: DistributionMode;
   prizes: PrizeItem[];
   status: "OPEN" | "CLOSED";
@@ -115,6 +117,7 @@ export interface PublicQuizView {
   cooldownSeconds: number;
   maxAttemptsPerUser: number;
   openAt?: string;
+  isScheduledLocked?: boolean;
   distributionMode: DistributionMode;
   totalPrizes: number;
   remainingPrizes: number;

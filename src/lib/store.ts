@@ -121,6 +121,7 @@ export interface CreatePrizeInput {
 }
 
 export interface CreateQuizInput {
+  hostPasswordHash?: string;
   title: string;
   hostName: string;
   ogTitle: string;
@@ -174,6 +175,11 @@ export function toPublicQuizView(quiz: Quiz): PublicQuizView {
 
   const remainingPrizes = quiz.prizes.filter((p) => !p.claimedBy).length;
   const hasTeaserImage = quiz.prizes.some((p) => Boolean(p.imageFilename));
+  const isScheduledLocked = Boolean(
+    quiz.status === "OPEN" &&
+      quiz.openAt &&
+      new Date(quiz.openAt).getTime() > Date.now()
+  );
 
   return {
     id: quiz.id,
@@ -184,16 +190,18 @@ export function toPublicQuizView(quiz: Quiz): PublicQuizView {
     ogBadge: quiz.ogBadge,
     themeId: quiz.themeId,
     quizType: quiz.quizType,
-    question: quiz.question,
-    chosungPrompt: quiz.chosungPrompt,
-    choices: quiz.choices,
-    hints: quiz.hints,
+    // Hide question/choices/hints until scheduled openAt arrives!
+    question: isScheduledLocked ? "" : quiz.question,
+    chosungPrompt: isScheduledLocked ? undefined : quiz.chosungPrompt,
+    choices: isScheduledLocked ? undefined : quiz.choices,
+    hints: isScheduledLocked ? [] : quiz.hints,
     unlockHintOnWrong: quiz.unlockHintOnWrong,
     blurPrizeTeaser: quiz.blurPrizeTeaser,
     hasTeaserImage,
     cooldownSeconds: quiz.cooldownSeconds,
     maxAttemptsPerUser: quiz.maxAttemptsPerUser,
     openAt: quiz.openAt,
+    isScheduledLocked,
     distributionMode: quiz.distributionMode,
     totalPrizes: quiz.prizes.length,
     remainingPrizes,
@@ -490,6 +498,7 @@ export const quizStore = {
     const quiz: Quiz = {
       id,
       adminToken,
+      hostPasswordHash: input.hostPasswordHash,
       title: input.title.trim(),
       hostName: input.hostName.trim() || "익명의 출제자",
       ogTitle: input.ogTitle.trim() || input.title.trim(),
@@ -595,6 +604,9 @@ export const quizStore = {
     }
 
     return mutateQuizAtomic(existing.id, (quiz) => {
+      if (input.hostPasswordHash) {
+        quiz.hostPasswordHash = input.hostPasswordHash;
+      }
       quiz.title = input.title.trim();
       quiz.hostName = input.hostName.trim() || "익명의 출제자";
       quiz.ogTitle = input.ogTitle.trim() || input.title.trim();
@@ -906,7 +918,13 @@ export const quizStore = {
     });
   },
 
-  async listQuizzes(): Promise<QuizListItem[]> {
+  async verifyQuizOwner(id: string, hostPasswordHash: string): Promise<boolean> {
+    const current = await readQuizWithVersion(id);
+    if (!current) return false;
+    return current.quiz.hostPasswordHash === hostPasswordHash;
+  },
+
+  async listQuizzes(hostPasswordHash: string): Promise<QuizListItem[]> {
     let items: QuizListItem[] = [];
 
     if (isCloudEnabled()) {
@@ -915,7 +933,10 @@ export const quizStore = {
       );
       if (!res.ok) return [];
       const rows = (await res.json()) as { data: Quiz }[];
-      items = rows.map((r) => toQuizListItem(r.data));
+      items = rows
+        .map((r) => r.data)
+        .filter((q) => q.hostPasswordHash === hostPasswordHash)
+        .map((q) => toQuizListItem(q));
       return items;
     }
 
@@ -925,7 +946,10 @@ export const quizStore = {
       if (!file.endsWith(".json")) continue;
       try {
         const raw = await fs.readFile(path.join(QUIZZES_DIR, file), "utf-8");
-        items.push(toQuizListItem(JSON.parse(raw) as Quiz));
+        const quiz = JSON.parse(raw) as Quiz;
+        if (quiz.hostPasswordHash === hostPasswordHash) {
+          items.push(toQuizListItem(quiz));
+        }
       } catch {
         // ignore
       }
