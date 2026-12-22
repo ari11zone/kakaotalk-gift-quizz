@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import confetti from "canvas-confetti";
 import {
+  Bell,
+  BellRing,
   Check,
   Clock,
   Copy,
@@ -20,6 +22,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { KakaoShareButtons } from "@/components/KakaoShareButtons";
+import {
+  playChime,
+  requestBrowserNotificationPermission,
+  showBrowserNotification,
+  triggerVibrate,
+  unlockAudio,
+} from "@/lib/notify";
 import { QUIZ_THEMES, WINNER_NOTE_SUGGESTIONS } from "@/lib/presets";
 import { ClaimedPrizePayload, PublicQuizView } from "@/lib/types";
 
@@ -71,8 +80,13 @@ export function QuizClient({ initialQuiz }: QuizClientProps) {
   const [savingNote, setSavingNote] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
 
-  // Countdown for scheduled open
+  // Countdown for scheduled open + waiting room alarm
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [waitAlarmEnabled, setWaitAlarmEnabled] = useState(false);
+  const [waitAlertBanner, setWaitAlertBanner] = useState<string | null>(null);
+  const oneMinFiredRef = useRef(false);
+  const openFanfareFiredRef = useRef(false);
+  const lastTickSecRef = useRef<number | null>(null);
   const confettiFiredRef = useRef(false);
 
   const theme = QUIZ_THEMES[quiz.themeId] ?? QUIZ_THEMES.kakao;
@@ -116,14 +130,60 @@ export function QuizClient({ initialQuiz }: QuizClientProps) {
     }
   }, [attemptStorageKey, claimStorageKey, quiz.id]);
 
-  // Scheduled open countdown ticker
+  // Scheduled open countdown ticker + 1-min & 10-sec & open alerts
   useEffect(() => {
-    if (!openAtMs || openAtMs <= Date.now()) return;
+    if (!openAtMs) return;
+    if (openAtMs <= Date.now()) return;
     const timer = setInterval(() => {
-      setNowMs(Date.now());
-    }, 500);
+      const current = Date.now();
+      setNowMs(current);
+
+      const diffMs = openAtMs - current;
+      const secsLeft = Math.ceil(diffMs / 1000);
+
+      // 1-minute warning
+      if (diffMs <= 60_000 && diffMs > 0 && !oneMinFiredRef.current) {
+        oneMinFiredRef.current = true;
+        setWaitAlertBanner("🔥 오픈 1분 전! 손가락 풀고 준비하세요!");
+        if (waitAlarmEnabled) {
+          playChime("oneMinute");
+          triggerVibrate([200, 100, 200]);
+          showBrowserNotification(
+            "🔥 1분 뒤 퀴즈 오픈!",
+            `"${quiz.title}" 곧 시작됩니다! 준비하세요!`
+          );
+        }
+      }
+
+      // Final 10 seconds tick
+      if (
+        waitAlarmEnabled &&
+        secsLeft <= 10 &&
+        secsLeft >= 1 &&
+        lastTickSecRef.current !== secsLeft
+      ) {
+        lastTickSecRef.current = secsLeft;
+        playChime("countdownTick");
+        if (secsLeft <= 3) {
+          triggerVibrate(80);
+        }
+      }
+
+      // Exact open time
+      if (diffMs <= 0 && !openFanfareFiredRef.current) {
+        openFanfareFiredRef.current = true;
+        if (waitAlarmEnabled) {
+          playChime("openFanfare");
+          triggerVibrate([150, 80, 150, 80, 300]);
+          showBrowserNotification(
+            "🎉 퀴즈가 오픈되었어요!",
+            `"${quiz.title}" 지금 바로 정답에 도전하세요!`
+          );
+        }
+      }
+    }, 300);
     return () => clearInterval(timer);
-  }, [openAtMs]);
+  }, [openAtMs, quiz.title, waitAlarmEnabled]);
 
   // Cooldown ticker
   useEffect(() => {
@@ -565,12 +625,28 @@ export function QuizClient({ initialQuiz }: QuizClientProps) {
   }
 
   // =========================================================================
-  // 3. ⏳ SCHEDULED OPEN COUNTDOWN VIEW
+  // 3. ⏳ SCHEDULED OPEN COUNTDOWN VIEW (WAITING ROOM + 1-MIN ALARM)
   // =========================================================================
   if (isWaitingForOpen) {
+    const remainingMs = Math.max(0, openAtMs - nowMs);
+    const remainingSec = Math.ceil(remainingMs / 1000);
+    const isFinalMinute = remainingSec <= 60;
+    const isFinalTen = remainingSec <= 10;
+
+    const handleToggleWaitAlarm = async () => {
+      if (!waitAlarmEnabled) {
+        unlockAudio();
+        await requestBrowserNotificationPermission();
+        playChime("oneMinute");
+        setWaitAlarmEnabled(true);
+      } else {
+        setWaitAlarmEnabled(false);
+      }
+    };
+
     return (
-      <main className="min-h-screen bg-[#F8F9FB] px-4 py-10">
-        <div className="mx-auto max-w-md space-y-5">
+      <main className="min-h-screen bg-[#F8F9FB] px-4 py-8">
+        <div className="mx-auto max-w-md space-y-4">
           <div className="overflow-hidden rounded-[2rem] border border-zinc-200 bg-white shadow-xl text-center">
             <div
               className={`bg-gradient-to-br ${theme.gradient} px-6 py-8`}
@@ -581,24 +657,90 @@ export function QuizClient({ initialQuiz }: QuizClientProps) {
               </span>
               <h1 className="mt-3 text-2xl font-black">{quiz.title}</h1>
               <p className="mt-1 text-xs opacity-90">
-                출제자: {quiz.hostName} · 선물 {quiz.totalPrizes}개
+                출제자: {quiz.hostName} · 선착순 선물 {quiz.totalPrizes}개
               </p>
             </div>
             <div className="p-7 space-y-4">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+              <div
+                className={`mx-auto flex h-12 w-12 items-center justify-center rounded-2xl ${
+                  isFinalMinute
+                    ? "bg-rose-100 text-rose-600 animate-pulse"
+                    : "bg-amber-100 text-amber-700"
+                }`}
+              >
                 <Clock className="h-6 w-6" />
               </div>
+
+              {waitAlertBanner || isFinalMinute ? (
+                <div className="animate-pop-in rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-black text-rose-700">
+                  {isFinalTen
+                    ? `⚡ ${remainingSec}초 뒤 바로 시작합니다!! 집중!!`
+                    : waitAlertBanner || "🔥 오픈 1분 전! 손가락 풀고 준비하세요!"}
+                </div>
+              ) : null}
+
               <p className="text-sm font-bold text-zinc-700">
                 퀴즈 오픈까지 남은 시간
               </p>
-              <p className="text-4xl font-black tracking-wider text-zinc-900 tabular-nums">
-                {formatCountdown(openAtMs - nowMs)}
+              <p
+                className={`font-black tracking-wider tabular-nums transition-all ${
+                  isFinalTen
+                    ? "text-6xl text-rose-600 scale-110"
+                    : isFinalMinute
+                    ? "text-5xl text-rose-600"
+                    : "text-4xl text-zinc-900"
+                }`}
+              >
+                {formatCountdown(remainingMs)}
               </p>
-              <p className="text-xs text-zinc-500">
+
+              {/* 1-Minute & Open Alarm Toggle */}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleWaitAlarm()}
+                  className={`w-full inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-black transition cursor-pointer ${
+                    waitAlarmEnabled
+                      ? "bg-zinc-900 text-[#FEE500] hover:bg-zinc-800"
+                      : "bg-[#FEE500] text-[#191919] shadow-sm hover:bg-[#F5DC00]"
+                  }`}
+                >
+                  {waitAlarmEnabled ? (
+                    <>
+                      <BellRing className="h-4 w-4" />
+                      1분 전 & 정각 알림 켜짐 ✓
+                    </>
+                  ) : (
+                    <>
+                      <Bell className="h-4 w-4" />
+                      오픈 1분 전 & 정각 알림 켜기
+                    </>
+                  )}
+                </button>
+                <p className="mt-2 text-[11px] text-zinc-500">
+                  {waitAlarmEnabled
+                    ? "🔔 1분 전 알림음 + 마지막 10초 카운트다운 + 정각 팡파르가 울립니다!"
+                    : "켜두시면 오픈 1분 전과 정각에 소리와 알림으로 바로 알려드려요."}
+                </p>
+              </div>
+
+              <p className="text-xs text-zinc-400 pt-1">
                 {new Date(openAtMs).toLocaleString("ko-KR")} 정각에 자동으로
-                문제가 열립니다! 손가락 풀고 대기하세요 🔥
+                문제가 열립니다!
               </p>
             </div>
+          </div>
+
+          <div className="rounded-3xl border border-zinc-200/80 bg-white p-4 shadow-sm">
+            <p className="mb-2.5 text-center text-xs font-bold text-zinc-500">
+              기다리는 동안 친구들도 불러오기
+            </p>
+            <KakaoShareButtons
+              quizId={quiz.id}
+              ogTitle={quiz.ogTitle}
+              ogDescription={quiz.ogDescription}
+              compact
+            />
           </div>
         </div>
       </main>

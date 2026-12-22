@@ -13,6 +13,7 @@ import {
   Gift,
   LayoutDashboard,
   Link2,
+  Megaphone,
   Pencil,
   Pin,
   PinOff,
@@ -21,6 +22,8 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { ScheduledReminderBar } from "@/components/ScheduledReminderBar";
+import { buildOneMinuteTeaserText } from "@/lib/notify";
 import { QUIZ_THEMES } from "@/lib/presets";
 import { QuizListItem } from "@/lib/types";
 
@@ -131,6 +134,33 @@ export default function QuizListPage() {
     }
   };
 
+  const handleCopyTeaser = async (item: QuizListItem) => {
+    const shareUrl = `${window.location.origin}/q/${item.id}`;
+    const text = buildOneMinuteTeaserText(
+      item.title,
+      shareUrl,
+      item.totalPrizes,
+      item.openAt
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("📢 카톡방 1분 전 예고 멘트와 링크가 복사되었어요!");
+    } catch {
+      showToast(text);
+    }
+  };
+
+  const scheduledTargets = useMemo(() => {
+    return quizzes
+      .filter((q) => isScheduledQuiz(q) && q.openAt)
+      .map((q) => ({
+        id: q.id,
+        title: q.title,
+        openAt: q.openAt!,
+        totalPrizes: q.totalPrizes,
+      }));
+  }, [quizzes]);
+
   const counts = useMemo(() => {
     return {
       all: quizzes.length,
@@ -199,6 +229,9 @@ export default function QuizListPage() {
       ) : null}
 
       <div className="mx-auto mt-6 max-w-4xl space-y-5 px-4">
+        {/* Host 1-Minute Reminder Bar for Scheduled Quizzes */}
+        <ScheduledReminderBar items={scheduledTargets} onCopied={showToast} />
+
         {/* Filter & Search Bar */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap gap-1.5">
@@ -455,6 +488,16 @@ export default function QuizListPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        {scheduled ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyTeaser(item)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 cursor-pointer"
+                          >
+                            <Megaphone className="h-3.5 w-3.5" />
+                            예고 멘트 복사
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => void handleCopyShareLink(item)}

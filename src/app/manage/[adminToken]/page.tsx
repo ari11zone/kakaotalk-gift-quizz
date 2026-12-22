@@ -16,6 +16,7 @@ import {
   Unlock,
 } from "lucide-react";
 import { KakaoShareButtons } from "@/components/KakaoShareButtons";
+import { ScheduledReminderBar } from "@/components/ScheduledReminderBar";
 import { Quiz } from "@/lib/types";
 
 export default function ManageQuizPage() {
@@ -27,6 +28,7 @@ export default function ManageQuizPage() {
   const [error, setError] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [actionBusy, setActionBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   const fetchQuiz = useCallback(async () => {
     try {
@@ -137,6 +139,33 @@ export default function ManageQuizPage() {
       </header>
 
       <div className="mx-auto mt-6 max-w-4xl space-y-6 px-4">
+        {toast ? (
+          <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 animate-pop-in">
+            <div className="rounded-full bg-zinc-900 px-5 py-3 text-xs font-bold text-white shadow-xl">
+              {toast}
+            </div>
+          </div>
+        ) : null}
+
+        {quiz.status === "OPEN" &&
+        quiz.openAt &&
+        new Date(quiz.openAt).getTime() > Date.now() ? (
+          <ScheduledReminderBar
+            items={[
+              {
+                id: quiz.id,
+                title: quiz.title,
+                openAt: quiz.openAt,
+                totalPrizes: quiz.prizes.length,
+              },
+            ]}
+            onCopied={(msg) => {
+              setToast(msg);
+              setTimeout(() => setToast(null), 2600);
+            }}
+          />
+        ) : null}
+
         {/* Top Summary */}
         <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
