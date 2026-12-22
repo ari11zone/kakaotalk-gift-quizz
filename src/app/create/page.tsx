@@ -621,12 +621,34 @@ function CreateQuizContent() {
                 }}
                 className="w-full rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs font-semibold text-amber-950 focus:border-zinc-900 focus:outline-none cursor-pointer"
               >
-                <option value="">✨ 추천 문제 보기에서 선택하기...</option>
-                {QUIZ_QUESTION_PRESETS.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.label}
-                  </option>
-                ))}
+                <option value="">✨ 추천 문제 보기에서 선택하기 (총 30개 · 유형별 10개씩)</option>
+                <optgroup label="✍️ 주관식 추천 문제 (10개)">
+                  {QUIZ_QUESTION_PRESETS.filter((p) => p.quizType === "text").map(
+                    (preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </option>
+                    )
+                  )}
+                </optgroup>
+                <optgroup label="☑️ 객관식 추천 문제 (10개)">
+                  {QUIZ_QUESTION_PRESETS.filter((p) => p.quizType === "choice").map(
+                    (preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </option>
+                    )
+                  )}
+                </optgroup>
+                <optgroup label="🔤 초성 퀴즈 추천 문제 (10개)">
+                  {QUIZ_QUESTION_PRESETS.filter((p) => p.quizType === "chosung").map(
+                    (preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </option>
+                    )
+                  )}
+                </optgroup>
               </select>
             </div>
 
