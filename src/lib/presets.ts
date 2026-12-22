@@ -131,6 +131,15 @@ export const WINNER_NOTE_SUGGESTIONS: string[] = [
   "오늘 운 다 썼다!! 감사합니다 🎁",
 ];
 
+export const PRIZE_MESSAGE_PRESETS: string[] = [
+  "당첨 축하해요!! 맛있게 드세요 ☕🎉",
+  "우와 이걸 맞추다니 역시 센스 최고! 🎁",
+  "1등 컷 축하드립니다! 오늘 하루 기분 좋게 보내세요 ✨",
+  "소소한 선물이지만 즐겁게 사용해 주세요 💛",
+  "축하축하! 맛있게 먹고 인증샷 한 장 부탁해요 📸",
+  "빠른 손가락 인정합니다!! 잘 쓰세요 🏃‍♂️💨",
+];
+
 export const QUIZ_TITLE_PRESETS: string[] = [
   "오늘 점심 커피 쏩니다! 선착순 퀴즈 ☕",
   "🔥 선착순 기프티콘 쟁탈전! 가장 먼저 맞추세요 🎁",

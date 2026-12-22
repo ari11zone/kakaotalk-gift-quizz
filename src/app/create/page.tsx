@@ -22,6 +22,7 @@ import { KakaoShareButtons } from "@/components/KakaoShareButtons";
 import {
   extractChosung,
   OG_BADGE_PRESETS,
+  PRIZE_MESSAGE_PRESETS,
   QUIZ_QUESTION_PRESETS,
   QUIZ_THEMES,
   QUIZ_TITLE_PRESETS,
@@ -831,10 +832,26 @@ export default function CreateQuizPage() {
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-bold text-zinc-600">
                       당첨자에게 전할 메시지 (선택)
                     </label>
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          updatePrize(prize.localId, { message: e.target.value });
+                        }
+                      }}
+                      className="w-full rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs font-semibold text-amber-950 focus:border-zinc-900 focus:outline-none cursor-pointer"
+                    >
+                      <option value="">✨ 추천 축하 메시지 선택하기 (선택 후 수정 가능)</option>
+                      {PRIZE_MESSAGE_PRESETS.map((msg) => (
+                        <option key={msg} value={msg}>
+                          {msg}
+                        </option>
+                      ))}
+                    </select>
                     <input
                       type="text"
                       value={prize.message}
