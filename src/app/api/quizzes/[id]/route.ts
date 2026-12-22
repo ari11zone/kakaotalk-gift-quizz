@@ -35,9 +35,15 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const deleted = await quizStore.deleteQuiz(id);
-  if (!deleted) {
+  const result = await quizStore.deleteQuiz(id);
+  if (result === "NOT_FOUND") {
     return NextResponse.json({ error: "존재하지 않는 퀴즈입니다." }, { status: 404 });
+  }
+  if (result === "PINNED") {
+    return NextResponse.json(
+      { error: "고정된 퀴즈는 삭제할 수 없습니다. 먼저 고정을 해제해 주세요." },
+      { status: 400 }
+    );
   }
   return NextResponse.json({ ok: true });
 }

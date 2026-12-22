@@ -81,6 +81,10 @@ export default function QuizListPage() {
   };
 
   const handleDelete = async (item: QuizListItem) => {
+    if (item.pinned) {
+      showToast("📌 고정된 퀴즈는 삭제할 수 없어요! 먼저 고정을 해제해 주세요.");
+      return;
+    }
     if (
       !window.confirm(
         `"${item.title}" 퀴즈와 업로드된 기프티콘을 영구 삭제할까요?`
@@ -91,9 +95,12 @@ export default function QuizListPage() {
     setBusyId(item.id);
     try {
       const res = await fetch(`/api/quizzes/${item.id}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setQuizzes((prev) => prev.filter((q) => q.id !== item.id));
         showToast(`"${item.title}" 퀴즈가 삭제되었어요 🗑️`);
+      } else {
+        showToast(data.error || "삭제할 수 없습니다.");
       }
     } finally {
       setBusyId(null);
@@ -348,11 +355,19 @@ export default function QuizListPage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleDelete(item)}
-                          title="퀴즈 삭제"
-                          className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition cursor-pointer disabled:opacity-50"
+                          title={
+                            item.pinned
+                              ? "고정된 퀴즈는 삭제할 수 없습니다 (먼저 고정 해제)"
+                              : "퀴즈 삭제"
+                          }
+                          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
+                            item.pinned
+                              ? "border-zinc-200 bg-zinc-100 text-zinc-400 cursor-not-allowed"
+                              : "border-zinc-200 bg-white text-rose-600 hover:border-rose-200 hover:bg-rose-50 cursor-pointer"
+                          }`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          삭제
+                          {item.pinned ? "삭제 보호" : "삭제"}
                         </button>
                       </div>
                     </div>

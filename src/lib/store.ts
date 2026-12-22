@@ -851,29 +851,34 @@ export const quizStore = {
     });
   },
 
-  async deleteQuiz(id: string): Promise<boolean> {
+  async deleteQuiz(id: string): Promise<"DELETED" | "NOT_FOUND" | "PINNED"> {
     if (isCloudEnabled()) {
+      const current = await readQuizWithVersion(id);
+      if (!current) return "NOT_FOUND";
+      if (current.quiz.pinned) return "PINNED";
+
       const res = await supabaseFetch(
-        `kpq_quizzes?id=eq.${encodeURIComponent(id)}`,
+        `kpq_quizzes?id=eq.${encodeURIComponent(id)}&pinned=eq.false`,
         {
           method: "DELETE",
           headers: { Prefer: "return=representation" },
         }
       );
-      if (!res.ok) return false;
+      if (!res.ok) return "NOT_FOUND";
       const rows = (await res.json()) as unknown[];
-      return rows.length > 0;
+      return rows.length > 0 ? "DELETED" : "PINNED";
     }
 
     return withQuizLock(id, async () => {
       const current = await readQuizWithVersion(id);
-      if (!current) return false;
+      if (!current) return "NOT_FOUND";
+      if (current.quiz.pinned) return "PINNED";
       await fs.rm(quizFilePath(id), { force: true });
       await fs.rm(path.join(UPLOADS_DIR, current.quiz.id), {
         recursive: true,
         force: true,
       });
-      return true;
+      return "DELETED";
     });
   },
 
