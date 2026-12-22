@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { cookies } from "next/headers";
 
 export const HOST_COOKIE_NAME = "kpq_host_session";
+const MAX_SESSION_HASHES = 20;
 
 function getSigningSecret(): string {
   return (
@@ -19,35 +20,58 @@ export function hashHostPassword(password: string): string {
     .digest("hex");
 }
 
-export function createHostSessionToken(passwordHash: string): string {
-  const sig = crypto
+function signPayload(payload: string): string {
+  return crypto
     .createHmac("sha256", getSigningSecret())
-    .update(`kpq_session:${passwordHash}`)
+    .update(`kpq_session_v2:${payload}`)
     .digest("hex");
-  return `${passwordHash}.${sig}`;
 }
 
-export function verifyHostSessionToken(token?: string | null): string | null {
-  if (!token) return null;
-  const parts = token.split(".");
-  if (parts.length !== 2) return null;
-  const [passwordHash, sig] = parts;
-  if (!passwordHash || !sig) return null;
+export function createHostSessionToken(hashes: string[]): string {
+  const unique = Array.from(new Set(hashes.filter(Boolean))).slice(
+    -MAX_SESSION_HASHES
+  );
+  const payload = unique.join(",");
+  const sig = signPayload(payload);
+  return `${payload}.${sig}`;
+}
 
-  const expected = crypto
-    .createHmac("sha256", getSigningSecret())
-    .update(`kpq_session:${passwordHash}`)
-    .digest("hex");
+export function verifyHostSessionToken(token?: string | null): string[] {
+  if (!token) return [];
+  const lastDot = token.lastIndexOf(".");
+  if (lastDot <= 0) return [];
+  const payload = token.slice(0, lastDot);
+  const sig = token.slice(lastDot + 1);
+  if (!payload || !sig) return [];
 
+  // Check v2 signature (multi-hash)
+  const expectedV2 = signPayload(payload);
   const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expected);
-  if (sigBuf.length !== expBuf.length) return null;
-  if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+  const expV2Buf = Buffer.from(expectedV2);
+  if (
+    sigBuf.length === expV2Buf.length &&
+    crypto.timingSafeEqual(sigBuf, expV2Buf)
+  ) {
+    return payload.split(",").filter(Boolean);
+  }
 
-  return passwordHash;
+  // Backward compatibility with v1 single-hash cookie
+  const expectedV1 = crypto
+    .createHmac("sha256", getSigningSecret())
+    .update(`kpq_session:${payload}`)
+    .digest("hex");
+  const expV1Buf = Buffer.from(expectedV1);
+  if (
+    sigBuf.length === expV1Buf.length &&
+    crypto.timingSafeEqual(sigBuf, expV1Buf)
+  ) {
+    return [payload];
+  }
+
+  return [];
 }
 
-export async function getAuthenticatedHostHash(): Promise<string | null> {
+export async function getAuthenticatedHostHashes(): Promise<string[]> {
   const cookieStore = await cookies();
   const raw = cookieStore.get(HOST_COOKIE_NAME)?.value;
   return verifyHostSessionToken(raw);

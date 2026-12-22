@@ -227,18 +227,32 @@ export function toPublicQuizView(quiz: Quiz): PublicQuizView {
   };
 }
 
-function toQuizListItem(quiz: Quiz): QuizListItem {
+function toQuizListItem(quiz: Quiz, unlockedHashes: string[]): QuizListItem {
   const remainingPrizes = quiz.prizes.filter((p) => !p.claimedBy).length;
+  const hasPassword = Boolean(quiz.hostPasswordHash);
+  const isUnlocked =
+    !hasPassword || unlockedHashes.includes(quiz.hostPasswordHash!);
+  const isScheduled = Boolean(
+    quiz.status === "OPEN" &&
+      quiz.openAt &&
+      new Date(quiz.openAt).getTime() > Date.now()
+  );
+
   return {
     id: quiz.id,
-    adminToken: quiz.adminToken,
+    adminToken: isUnlocked ? quiz.adminToken : undefined,
+    hasPassword,
+    isUnlocked,
     title: quiz.title,
     hostName: quiz.hostName,
     ogTitle: quiz.ogTitle,
     ogDescription: quiz.ogDescription,
     themeId: quiz.themeId,
     quizType: quiz.quizType,
-    question: quiz.question,
+    question:
+      isScheduled && !isUnlocked
+        ? "🔒 오픈 예정 시각에 공개되는 문제입니다."
+        : quiz.question,
     distributionMode: quiz.distributionMode,
     totalPrizes: quiz.prizes.length,
     remainingPrizes,
@@ -918,13 +932,29 @@ export const quizStore = {
     });
   },
 
-  async verifyQuizOwner(id: string, hostPasswordHash: string): Promise<boolean> {
+  async verifyQuizOwner(id: string, unlockedHashes: string[]): Promise<boolean> {
     const current = await readQuizWithVersion(id);
     if (!current) return false;
-    return current.quiz.hostPasswordHash === hostPasswordHash;
+    if (!current.quiz.hostPasswordHash) return true;
+    return unlockedHashes.includes(current.quiz.hostPasswordHash);
   },
 
-  async listQuizzes(hostPasswordHash: string): Promise<QuizListItem[]> {
+  async unlockQuizByPassword(
+    id: string,
+    passwordHash: string
+  ): Promise<{ ok: true; adminToken: string } | { ok: false; notFound?: boolean }> {
+    const current = await readQuizWithVersion(id);
+    if (!current) return { ok: false, notFound: true };
+    if (
+      !current.quiz.hostPasswordHash ||
+      current.quiz.hostPasswordHash === passwordHash
+    ) {
+      return { ok: true, adminToken: current.quiz.adminToken };
+    }
+    return { ok: false };
+  },
+
+  async listQuizzes(unlockedHashes: string[]): Promise<QuizListItem[]> {
     let items: QuizListItem[] = [];
 
     if (isCloudEnabled()) {
@@ -933,10 +963,7 @@ export const quizStore = {
       );
       if (!res.ok) return [];
       const rows = (await res.json()) as { data: Quiz }[];
-      items = rows
-        .map((r) => r.data)
-        .filter((q) => q.hostPasswordHash === hostPasswordHash)
-        .map((q) => toQuizListItem(q));
+      items = rows.map((r) => toQuizListItem(r.data, unlockedHashes));
       return items;
     }
 
@@ -947,9 +974,7 @@ export const quizStore = {
       try {
         const raw = await fs.readFile(path.join(QUIZZES_DIR, file), "utf-8");
         const quiz = JSON.parse(raw) as Quiz;
-        if (quiz.hostPasswordHash === hostPasswordHash) {
-          items.push(toQuizListItem(quiz));
-        }
+        items.push(toQuizListItem(quiz, unlockedHashes));
       } catch {
         // ignore
       }

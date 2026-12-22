@@ -69,7 +69,9 @@ export interface Quiz {
 
 export interface QuizListItem {
   id: string;
-  adminToken: string;
+  adminToken?: string;
+  hasPassword: boolean;
+  isUnlocked: boolean;
   title: string;
   hostName: string;
   ogTitle: string;

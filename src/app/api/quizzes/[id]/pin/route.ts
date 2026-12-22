@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedHostHash } from "@/lib/auth";
+import { getAuthenticatedHostHashes } from "@/lib/auth";
 import { quizStore } from "@/lib/store";
 
 export const runtime = "nodejs";
@@ -9,13 +9,13 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const hostHash = await getAuthenticatedHostHash();
-  if (!hostHash) {
-    return NextResponse.json({ error: "출제자 인증이 필요합니다." }, { status: 401 });
-  }
-  const isOwner = await quizStore.verifyQuizOwner(id, hostHash);
+  const unlockedHashes = await getAuthenticatedHostHashes();
+  const isOwner = await quizStore.verifyQuizOwner(id, unlockedHashes);
   if (!isOwner) {
-    return NextResponse.json({ error: "권한이 없습니다." }, { status: 403 });
+    return NextResponse.json(
+      { error: "이 퀴즈의 출제자 비밀번호 인증이 필요합니다." },
+      { status: 403 }
+    );
   }
   const updated = await quizStore.togglePinQuiz(id);
   if (!updated) {

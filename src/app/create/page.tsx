@@ -679,7 +679,7 @@ function CreateQuizContent() {
                 </button>
               </div>
               <p className="text-[11px] text-zinc-500">
-                🔒 다른 친구가 <code>/quizzes</code> 주소로 들어와도 비밀번호를 모르면 내 퀴즈 목록과 정답을 절대 볼 수 없습니다. 같은 비밀번호를 쓰면 내 퀴즈들이 한 목록에 모입니다.
+                🔒 이 퀴즈의 <strong>편집·복사·관전/관리·고정·삭제</strong> 시 확인하는 비밀번호입니다. 다른 사람은 비밀번호를 모르면 절대 내 퀴즈를 관리하거나 정답을 볼 수 없습니다.
               </p>
             </div>
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   buildHostCookieOptions,
   createHostSessionToken,
+  getAuthenticatedHostHashes,
   hashHostPassword,
 } from "@/lib/auth";
 import { CreatePrizeInput, CreateQuizInput, quizStore } from "@/lib/store";
@@ -210,9 +211,10 @@ export async function PUT(
       updated: true,
     });
     if (nextPasswordHash) {
+      const existingHashes = await getAuthenticatedHostHashes();
       res.cookies.set({
         ...buildHostCookieOptions(),
-        value: createHostSessionToken(nextPasswordHash),
+        value: createHostSessionToken([...existingHashes, nextPasswordHash]),
       });
     }
     return res;

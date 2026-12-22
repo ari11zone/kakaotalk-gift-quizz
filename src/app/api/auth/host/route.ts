@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   buildHostCookieOptions,
   createHostSessionToken,
-  getAuthenticatedHostHash,
+  getAuthenticatedHostHashes,
   hashHostPassword,
   HOST_COOKIE_NAME,
 } from "@/lib/auth";
@@ -10,8 +10,11 @@ import {
 export const runtime = "nodejs";
 
 export async function GET() {
-  const hash = await getAuthenticatedHostHash();
-  return NextResponse.json({ authenticated: Boolean(hash) });
+  const hashes = await getAuthenticatedHostHashes();
+  return NextResponse.json({
+    authenticated: hashes.length > 0,
+    unlockedCount: hashes.length,
+  });
 }
 
 export async function POST(request: Request) {
@@ -25,8 +28,9 @@ export async function POST(request: Request) {
       );
     }
 
+    const existingHashes = await getAuthenticatedHostHashes();
     const hash = hashHostPassword(password);
-    const token = createHostSessionToken(hash);
+    const token = createHostSessionToken([...existingHashes, hash]);
     const res = NextResponse.json({ authenticated: true });
     res.cookies.set({
       ...buildHostCookieOptions(),
