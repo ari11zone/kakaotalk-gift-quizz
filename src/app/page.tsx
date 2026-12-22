@@ -30,12 +30,16 @@ export default function HomePage() {
         <div className="flex items-center gap-2">
           <Link
             href="/quizzes"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 py-2 text-sm font-bold text-zinc-700 transition hover:bg-zinc-50"
           >
             내 퀴즈 목록
           </Link>
           <Link
             href="/create"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-full bg-zinc-900 px-4 py-2 text-sm font-bold text-white transition hover:bg-zinc-800"
           >
             <Sparkles className="h-4 w-4 text-[#FEE500]" />
@@ -72,6 +76,8 @@ export default function HomePage() {
             <div className="flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/create"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FEE500] px-7 py-4 text-base font-black text-[#191919] shadow-md shadow-amber-200/70 transition hover:bg-[#F5DC00] active:scale-[0.99]"
               >
                 <MessageCircle className="h-5 w-5 fill-[#191919]" />
@@ -79,6 +85,8 @@ export default function HomePage() {
               </Link>
               <Link
                 href="/quizzes"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-zinc-200 bg-white px-6 py-4 text-base font-bold text-zinc-700 transition hover:bg-zinc-50"
               >
                 📋 내가 만든 퀴즈 목록

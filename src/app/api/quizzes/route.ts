@@ -26,9 +26,11 @@ interface RawPrizeMeta {
   title?: string;
   code?: string;
   message?: string;
+  sourcePrizeId?: string;
 }
 
 interface RawQuizPayload {
+  sourceAdminToken?: string;
   title?: string;
   hostName?: string;
   ogTitle?: string;
@@ -148,6 +150,16 @@ export async function POST(request: Request) {
         imageMimeType = fileEntry.type || "image/png";
         const extFromName = fileEntry.name.split(".").pop()?.toLowerCase();
         imageExt = extFromName || (imageMimeType.includes("jpeg") ? "jpg" : "png");
+      } else if (body.sourceAdminToken && meta.sourcePrizeId) {
+        const existingImg = await quizStore.getAdminPrizeImage(
+          body.sourceAdminToken,
+          meta.sourcePrizeId
+        );
+        if (existingImg) {
+          imageBuffer = existingImg.buffer;
+          imageMimeType = existingImg.mimeType;
+          imageExt = existingImg.mimeType.includes("jpeg") ? "jpg" : "png";
+        }
       }
 
       prizes.push({

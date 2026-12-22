@@ -73,6 +73,8 @@ export default async function QuizParticipantPage({
           </p>
           <Link
             href="/create"
+            target="_blank"
+            rel="noopener noreferrer"
             className="mt-6 inline-block rounded-2xl bg-[#FEE500] px-6 py-3 text-sm font-black text-[#191919]"
           >
             새 퀴즈 직접 만들기 🎁

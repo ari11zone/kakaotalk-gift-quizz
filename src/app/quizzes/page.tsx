@@ -80,21 +80,6 @@ export default function QuizListPage() {
     }
   };
 
-  const handleDuplicate = async (item: QuizListItem) => {
-    setBusyId(item.id);
-    try {
-      const res = await fetch(`/api/quizzes/${item.id}/duplicate`, {
-        method: "POST",
-      });
-      if (res.ok) {
-        showToast(`"${item.title}" 퀴즈를 복사했어요! 새 링크로 바로 공유할 수 있어요 📋`);
-        await fetchList();
-      }
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const handleDelete = async (item: QuizListItem) => {
     if (
       !window.confirm(
@@ -162,6 +147,8 @@ export default function QuizListPage() {
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5">
           <Link
             href="/"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-600 hover:text-zinc-900"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -172,6 +159,8 @@ export default function QuizListPage() {
           </h1>
           <Link
             href="/create"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1 rounded-full bg-[#FEE500] px-3.5 py-1.5 text-xs font-black text-[#191919] shadow-sm hover:bg-[#F5DC00]"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -248,6 +237,8 @@ export default function QuizListPage() {
             </div>
             <Link
               href="/create"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-2xl bg-[#FEE500] px-6 py-3 text-sm font-black text-[#191919] shadow-sm hover:bg-[#F5DC00]"
             >
               <Sparkles className="h-4 w-4" />
@@ -342,16 +333,16 @@ export default function QuizListPage() {
                           )}
                         </button>
 
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleDuplicate(item)}
-                          title="이 퀴즈를 새 퀴즈로 복사(복제)"
-                          className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer disabled:opacity-50"
+                        <Link
+                          href={`/create?copyFrom=${encodeURIComponent(item.adminToken)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="이 퀴즈 내용을 불러와 수정 후 새 퀴즈로 만들기"
+                          className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition"
                         >
                           <CopyPlus className="h-3.5 w-3.5 text-violet-600" />
-                          복사
-                        </button>
+                          복사·편집
+                        </Link>
 
                         <button
                           type="button"
@@ -403,6 +394,8 @@ export default function QuizListPage() {
                         </button>
                         <Link
                           href={`/q/${item.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-zinc-50"
                         >
                           열기
@@ -410,6 +403,8 @@ export default function QuizListPage() {
                         </Link>
                         <Link
                           href={`/manage/${item.adminToken}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-zinc-800"
                         >
                           <LayoutDashboard className="h-3.5 w-3.5 text-[#FEE500]" />

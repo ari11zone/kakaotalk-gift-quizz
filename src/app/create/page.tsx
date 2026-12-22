@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -28,10 +29,11 @@ import {
   QUIZ_TITLE_PRESETS,
   WRONG_MESSAGE_PRESETS,
 } from "@/lib/presets";
-import { DistributionMode, QuizType, ThemeId } from "@/lib/types";
+import { DistributionMode, Quiz, QuizType, ThemeId } from "@/lib/types";
 
 interface PrizeDraft {
   localId: string;
+  sourcePrizeId?: string;
   rankLabel: string;
   title: string;
   code: string;
@@ -47,7 +49,12 @@ interface CreatedQuizResult {
   managePath: string;
 }
 
-export default function CreateQuizPage() {
+function CreateQuizContent() {
+  const searchParams = useSearchParams();
+  const copyFromToken = searchParams.get("copyFrom");
+
+  const [copiedFromTitle, setCopiedFromTitle] = useState<string | null>(null);
+  const [loadingCopy, setLoadingCopy] = useState(Boolean(copyFromToken));
   const [title, setTitle] = useState("");
   const [hostName, setHostName] = useState("");
   const [themeId, setThemeId] = useState<ThemeId>("kakao");
@@ -102,6 +109,78 @@ export default function CreateQuizPage() {
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedQuizResult | null>(null);
 
+  // Pre-fill form when copying from an existing quiz (?copyFrom=adminToken)
+  useEffect(() => {
+    if (!copyFromToken) {
+      setLoadingCopy(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingCopy(true);
+    fetch(`/api/manage/${encodeURIComponent(copyFromToken)}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (!data.quiz) {
+          setError("복사할 퀴즈를 불러올 수 없습니다.");
+          return;
+        }
+        const q = data.quiz as Quiz;
+        const baseTitle = q.title.replace(/\s*\(복사본\)$/, "");
+        setCopiedFromTitle(q.title);
+        setTitle(`${baseTitle} (복사본)`);
+        setHostName(q.hostName || "");
+        setThemeId(q.themeId);
+        setQuizType(q.quizType);
+        setQuestion(q.question);
+        setChosungPrompt(q.chosungPrompt || "");
+        setAcceptedAnswersText((q.acceptedAnswers ?? []).join(", "));
+        if (q.choices && q.choices.length > 0) {
+          setChoices([...q.choices, "", "", "", ""].slice(0, 4));
+          setCorrectChoiceIndex(q.correctChoiceIndex ?? 0);
+        }
+        setIgnoreSpaces(q.ignoreSpaces);
+        setIgnoreCase(q.ignoreCase);
+        setHint1(q.hints?.[0] || "");
+        setHint2(q.hints?.[1] || "");
+        setUnlockHintOnWrong(q.unlockHintOnWrong);
+        setBlurPrizeTeaser(q.blurPrizeTeaser);
+        setCooldownSeconds(q.cooldownSeconds);
+        setMaxAttemptsPerUser(q.maxAttemptsPerUser);
+        if (q.wrongMessages && q.wrongMessages.length > 0) {
+          setWrongMessages(q.wrongMessages);
+        }
+        setDistributionMode(q.distributionMode);
+        setOgBadge(q.ogBadge || OG_BADGE_PRESETS[0]);
+        setOgTitle(`${(q.ogTitle || q.title).replace(/\s*\(복사본\)$/, "")} (복사본)`);
+        setOgDescription(q.ogDescription || "");
+        setPrizes(
+          q.prizes.map((p, idx) => ({
+            localId: `copy-prize-${idx}-${Date.now()}`,
+            sourcePrizeId: p.imageFilename ? p.id : undefined,
+            rankLabel: p.rankLabel,
+            title: p.title,
+            code: p.code || "",
+            message: p.message || "",
+            file: null,
+            previewUrl: p.imageFilename
+              ? `/api/manage/${encodeURIComponent(copyFromToken)}/prize-image?prizeId=${encodeURIComponent(p.id)}`
+              : null,
+          }))
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setError("복사할 퀴즈를 불러오는 중 오류가 발생했습니다.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCopy(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [copyFromToken]);
+
   const addPrize = () => {
     const nextIdx = prizes.length + 1;
     setPrizes((prev) => [
@@ -131,11 +210,11 @@ export default function CreateQuizPage() {
 
   const handleImageChange = (localId: string, file: File | null) => {
     if (!file) {
-      updatePrize(localId, { file: null, previewUrl: null });
+      updatePrize(localId, { file: null, previewUrl: null, sourcePrizeId: undefined });
       return;
     }
     const previewUrl = URL.createObjectURL(file);
-    updatePrize(localId, { file, previewUrl });
+    updatePrize(localId, { file, previewUrl, sourcePrizeId: undefined });
   };
 
   const toggleWrongPreset = (msg: string) => {
@@ -218,6 +297,7 @@ export default function CreateQuizPage() {
     try {
       const formData = new FormData();
       const payload = {
+        sourceAdminToken: copyFromToken || undefined,
         title: title.trim(),
         hostName: hostName.trim() || "익명의 출제자",
         ogTitle: ogTitle.trim() || title.trim(),
@@ -250,6 +330,7 @@ export default function CreateQuizPage() {
           title: p.title.trim(),
           code: p.code.trim(),
           message: p.message.trim(),
+          sourcePrizeId: p.file ? undefined : p.sourcePrizeId,
         })),
       };
 
@@ -325,6 +406,8 @@ export default function CreateQuizPage() {
                 </p>
                 <Link
                   href={created.sharePath}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 hover:underline"
                 >
                   참여자 화면 직접 열어보기
@@ -345,6 +428,8 @@ export default function CreateQuizPage() {
                 </p>
                 <Link
                   href={created.managePath}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-bold text-white hover:bg-zinc-800"
                 >
                   <LayoutDashboard className="h-3.5 w-3.5 text-[#FEE500]" />
@@ -357,6 +442,8 @@ export default function CreateQuizPage() {
           <div className="flex items-center justify-center gap-4">
             <Link
               href="/quizzes"
+              target="_blank"
+              rel="noopener noreferrer"
               className="text-sm font-bold text-zinc-700 hover:text-zinc-900 underline"
             >
               📋 내 퀴즈 목록 보기
@@ -381,6 +468,8 @@ export default function CreateQuizPage() {
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5">
           <Link
             href="/"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-600 hover:text-zinc-900"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -391,6 +480,8 @@ export default function CreateQuizPage() {
           </h1>
           <Link
             href="/quizzes"
+            target="_blank"
+            rel="noopener noreferrer"
             className="text-xs font-bold text-zinc-600 hover:text-zinc-900"
           >
             내 목록
@@ -404,6 +495,16 @@ export default function CreateQuizPage() {
       >
         {/* Left: Main Form */}
         <div className="space-y-6 lg:col-span-7">
+          {loadingCopy ? (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
+              📋 기존 퀴즈 내용을 불러오는 중입니다...
+            </div>
+          ) : copiedFromTitle ? (
+            <div className="rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-xs font-bold text-violet-900">
+              📋 &ldquo;{copiedFromTitle}&rdquo; 퀴즈를 복사해 불러왔어요! 원하는 부분만 수정한 뒤 아래 버튼으로 새 퀴즈를 등록해 보세요.
+            </div>
+          ) : null}
+
           {error ? (
             <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
               ⚠️ {error}
@@ -1109,5 +1210,19 @@ export default function CreateQuizPage() {
         </div>
       </form>
     </main>
+  );
+}
+
+export default function CreateQuizPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-[#F8F9FB]">
+          <p className="text-sm font-bold text-zinc-500">퀴즈 편집기 불러오는 중...</p>
+        </main>
+      }
+    >
+      <CreateQuizContent />
+    </Suspense>
   );
 }

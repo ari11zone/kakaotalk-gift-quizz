@@ -96,6 +96,8 @@ export default function ManageQuizPage() {
         </p>
         <Link
           href="/"
+          target="_blank"
+          rel="noopener noreferrer"
           className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-bold text-white"
         >
           홈으로 돌아가기
@@ -113,6 +115,8 @@ export default function ManageQuizPage() {
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5">
           <Link
             href="/quizzes"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-600 hover:text-zinc-900"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -160,6 +164,8 @@ export default function ManageQuizPage() {
 
             <Link
               href={`/q/${quiz.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-3.5 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-50"
             >
               참여자 페이지 보기

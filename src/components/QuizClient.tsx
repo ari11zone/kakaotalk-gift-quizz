@@ -431,6 +431,8 @@ export function QuizClient({ initialQuiz }: QuizClientProps) {
           <div className="text-center">
             <Link
               href="/create"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-500 hover:text-zinc-900"
             >
               <Sparkles className="h-3.5 w-3.5 text-amber-500" />
@@ -548,6 +550,8 @@ export function QuizClient({ initialQuiz }: QuizClientProps) {
 
               <Link
                 href="/create"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FEE500] px-5 py-3.5 text-sm font-black text-[#191919] shadow-sm hover:bg-[#F5DC00]"
               >
                 <Sparkles className="h-4 w-4" />
