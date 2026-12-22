@@ -22,7 +22,9 @@ import { KakaoShareButtons } from "@/components/KakaoShareButtons";
 import {
   extractChosung,
   OG_BADGE_PRESETS,
+  QUIZ_QUESTION_PRESETS,
   QUIZ_THEMES,
+  QUIZ_TITLE_PRESETS,
   WRONG_MESSAGE_PRESETS,
 } from "@/lib/presets";
 import { DistributionMode, QuizType, ThemeId } from "@/lib/types";
@@ -158,6 +160,25 @@ export default function CreateQuizPage() {
     if (firstAns) {
       setChosungPrompt(extractChosung(firstAns));
     }
+  };
+
+  const handleApplyQuestionPreset = (presetId: string) => {
+    const preset = QUIZ_QUESTION_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setQuizType(preset.quizType);
+    setQuestion(preset.question);
+    if (preset.quizType === "choice") {
+      const padded = [...(preset.choices ?? []), "", "", "", ""].slice(0, 4);
+      setChoices(padded);
+      setCorrectChoiceIndex(preset.correctChoiceIndex ?? 0);
+    } else {
+      setAcceptedAnswersText(preset.acceptedAnswers ?? "");
+      if (preset.quizType === "chosung") {
+        setChosungPrompt(preset.chosungPrompt ?? "");
+      }
+    }
+    setHint1(preset.hint1 ?? "");
+    setHint2(preset.hint2 ?? "");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -400,10 +421,24 @@ export default function CreateQuizPage() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 mb-1.5">
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-zinc-700">
                   퀴즈 제목 *
                 </label>
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) setTitle(e.target.value);
+                  }}
+                  className="w-full rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs font-semibold text-amber-950 focus:border-zinc-900 focus:outline-none cursor-pointer"
+                >
+                  <option value="">✨ 추천 퀴즈 제목에서 선택하기 (선택 후 수정 가능)</option>
+                  {QUIZ_TITLE_PRESETS.map((preset) => (
+                    <option key={preset} value={preset}>
+                      {preset}
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="text"
                   value={title}
@@ -413,15 +448,16 @@ export default function CreateQuizPage() {
                   required
                 />
               </div>
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 mb-1.5">
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-zinc-700">
                   출제자 이름 (닉네임)
                 </label>
+                <div className="hidden sm:block h-[34px]" />
                 <input
                   type="text"
                   value={hostName}
                   onChange={(e) => setHostName(e.target.value)}
-                  placeholder="예: 효준"
+                  placeholder="예: LHJ"
                   className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm focus:border-zinc-900 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -461,13 +497,35 @@ export default function CreateQuizPage() {
 
           {/* 2. 문제 & 정답 설정 */}
           <section className="rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-sm space-y-4">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-xs font-black text-[#FEE500]">
-                2
-              </span>
-              <h2 className="text-base font-extrabold text-zinc-900">
-                문제 & 정답 설정
-              </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-xs font-black text-[#FEE500]">
+                  2
+                </span>
+                <h2 className="text-base font-extrabold text-zinc-900">
+                  문제 & 정답 설정
+                </h2>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-600 mb-1.5">
+                ⚡ 추천 문제 템플릿 불러오기 (선택하면 문제·정답·힌트가 자동 입력되며 자유롭게 수정할 수 있어요)
+              </label>
+              <select
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) handleApplyQuestionPreset(e.target.value);
+                }}
+                className="w-full rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs font-semibold text-amber-950 focus:border-zinc-900 focus:outline-none cursor-pointer"
+              >
+                <option value="">✨ 추천 문제 보기에서 선택하기...</option>
+                {QUIZ_QUESTION_PRESETS.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid grid-cols-3 gap-2">

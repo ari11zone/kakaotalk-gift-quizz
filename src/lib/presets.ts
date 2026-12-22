@@ -1,4 +1,4 @@
-import { ThemeId } from "./types";
+import { QuizType, ThemeId } from "./types";
 
 export interface QuizTheme {
   id: ThemeId;
@@ -129,6 +129,108 @@ export const WINNER_NOTE_SUGGESTIONS: string[] = [
   "1등 컷! 다들 너무 느리네용 🏃‍♂️💨",
   "어라? 문제가 너무 쉬웠는데요? 😎",
   "오늘 운 다 썼다!! 감사합니다 🎁",
+];
+
+export const QUIZ_TITLE_PRESETS: string[] = [
+  "오늘 점심 커피 쏩니다! 선착순 퀴즈 ☕",
+  "🔥 선착순 기프티콘 쟁탈전! 가장 먼저 맞추세요 🎁",
+  "나에 대해 얼마나 알고 있니? 우정 테스트 💛",
+  "⚡ 10초 컷 도전! 맞추면 바로 선물 증정",
+  "심심해서 여는 깜짝 게릴라 퀴즈 이벤트 🎉",
+  "오늘의 넌센스 퀴즈 (맞추면 커피 쏩니다!) 😜",
+  "우리 모임 기념 깜짝 선물 퀴즈 🥳",
+];
+
+export interface QuizQuestionPreset {
+  id: string;
+  label: string;
+  quizType: QuizType;
+  question: string;
+  acceptedAnswers?: string;
+  chosungPrompt?: string;
+  choices?: string[];
+  correctChoiceIndex?: number;
+  hint1?: string;
+  hint2?: string;
+}
+
+export const QUIZ_QUESTION_PRESETS: QuizQuestionPreset[] = [
+  {
+    id: "coffee-text",
+    label: "☕ [주관식] 내가 요즘 매일 마시는 최애 카페 메뉴는?",
+    quizType: "text",
+    question: "내가 요즘 매일 마시는 최애 카페 메뉴 이름은?",
+    acceptedAnswers: "아이스 아메리카노, 아아",
+    hint1: "어느 카페에 가도 제일 먼저 시키는 메뉴예요",
+    hint2: "얼죽아!",
+  },
+  {
+    id: "tmi-mbti",
+    label: "💛 [주관식] 나의 MBTI 또는 생일(TMI) 맞추기",
+    quizType: "text",
+    question: "나의 MBTI 4글자는 무엇일까요? (영문 4글자)",
+    acceptedAnswers: "ENFP",
+    hint1: "외향형(E)이에요!",
+    hint2: "즉흥적인 편(P)입니다",
+  },
+  {
+    id: "nonsense-loading",
+    label: "😜 [주관식] 넌센스: 세상에서 가장 지루한 중학교는?",
+    quizType: "text",
+    question: "세상에서 가장 지루한 중학교 이름은 무엇일까요? (3글자)",
+    acceptedAnswers: "로딩중, 로딩 중",
+    hint1: "컴퓨터나 스마트폰에서 자주 보는 단어예요",
+    hint2: "빙글빙글 돌아가고 있어요...",
+  },
+  {
+    id: "nonsense-king",
+    label: "🤣 [주관식] 넌센스: 왕이 넘어지면 뭐가 될까?",
+    quizType: "text",
+    question: "왕이 넘어지면 무엇이 될까요? (2글자)",
+    acceptedAnswers: "킹콩",
+    hint1: "영어 + 의성어 조합이에요!",
+    hint2: "왕(King) + 쿵(콩)!",
+  },
+  {
+    id: "choice-lunch",
+    label: "🍽️ [객관식] 내가 오늘 제일 먹고 싶은 점심 메뉴는?",
+    quizType: "choice",
+    question: "내가 오늘 제일 먹고 싶은 점심 메뉴는 무엇일까요?",
+    choices: ["김치찌개", "돈까스", "제육볶음", "국밥"],
+    correctChoiceIndex: 0,
+    hint1: "얼큰하고 따뜻한 한식이에요!",
+    hint2: "밥도둑 1티어 메뉴!",
+  },
+  {
+    id: "choice-travel",
+    label: "✈️ [객관식] 내가 지금 당장 떠나고 싶은 여행지는?",
+    quizType: "choice",
+    question: "내가 지금 당장 휴가 내고 떠나고 싶은 여행지는 어디일까요?",
+    choices: ["제주도", "도쿄", "방콕", "파리"],
+    correctChoiceIndex: 0,
+    hint1: "비행기 타고 멀리 안 가도 돼요",
+    hint2: "바다와 흑돼지가 유명한 곳!",
+  },
+  {
+    id: "chosung-coffee",
+    label: "🔤 [초성 퀴즈] 카페 인기 메뉴 초성 맞추기",
+    quizType: "chosung",
+    question: "다음 초성에 해당하는 인기 카페 메뉴는 무엇일까요?",
+    acceptedAnswers: "바닐라 라떼, 바닐라라떼",
+    chosungPrompt: "ㅂㄴㄹ ㄹㄸ",
+    hint1: "달달한 커피 메뉴예요",
+    hint2: "아이스로 마시면 당 충전 최고!",
+  },
+  {
+    id: "chosung-snack",
+    label: "🍗 [초성 퀴즈] 야식 최강자 메뉴 초성 맞추기",
+    quizType: "chosung",
+    question: "다음 초성에 해당하는 국민 야식 메뉴는 무엇일까요?",
+    acceptedAnswers: "후라이드 치킨, 후라이드치킨",
+    chosungPrompt: "ㅎㄹㅇㄷ ㅊㅋ",
+    hint1: "맥주랑 찰떡궁합!",
+    hint2: "양념 말고 바삭한 기본!",
+  },
 ];
 
 export function extractChosung(text: string): string {
