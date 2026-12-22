@@ -114,6 +114,7 @@ export interface CreatePrizeInput {
   title: string;
   code?: string;
   message?: string;
+  existingPrizeId?: string;
   imageBuffer?: Buffer;
   imageMimeType?: string;
   imageExt?: string;
@@ -234,6 +235,7 @@ function toQuizListItem(quiz: Quiz): QuizListItem {
     totalPrizes: quiz.prizes.length,
     remainingPrizes,
     status: quiz.status,
+    openAt: quiz.openAt,
     pinned: Boolean(quiz.pinned),
     pinnedAt: quiz.pinnedAt,
     createdAt: quiz.createdAt,
@@ -527,6 +529,106 @@ export const quizStore = {
     }
 
     return quiz;
+  },
+
+  async updateQuizByAdminToken(
+    adminToken: string,
+    input: CreateQuizInput
+  ): Promise<Quiz | null> {
+    const existing = await this.getQuizByAdminToken(adminToken);
+    if (!existing) return null;
+
+    const existingPrizeMap = new Map(existing.prizes.map((p) => [p.id, p]));
+    const nextPrizes: PrizeItem[] = [];
+    const pendingImages: {
+      prizeId: string;
+      filename: string;
+      buffer: Buffer;
+      mimeType: string;
+    }[] = [];
+
+    for (let i = 0; i < input.prizes.length; i++) {
+      const p = input.prizes[i];
+      const prev = p.existingPrizeId
+        ? existingPrizeMap.get(p.existingPrizeId)
+        : undefined;
+      const prizeId = prev ? prev.id : `p_${i + 1}_${generateShortId(4)}`;
+
+      let imageFilename: string | undefined;
+      let imageMimeType: string | undefined;
+
+      if (p.imageBuffer && p.imageBuffer.length > 0) {
+        const ext = (p.imageExt || "png").replace(/[^a-zA-Z0-9]/g, "") || "png";
+        imageFilename = `${prizeId}.${ext}`;
+        imageMimeType = p.imageMimeType || "image/png";
+        pendingImages.push({
+          prizeId,
+          filename: imageFilename,
+          buffer: p.imageBuffer,
+          mimeType: imageMimeType,
+        });
+      } else if (prev && prev.imageFilename) {
+        imageFilename = prev.imageFilename;
+        imageMimeType = prev.imageMimeType;
+      }
+
+      nextPrizes.push({
+        id: prizeId,
+        rankLabel: p.rankLabel.trim() || `${i + 1}등 선물`,
+        title: p.title.trim(),
+        code: p.code?.trim() || undefined,
+        message: p.message?.trim() || undefined,
+        imageFilename,
+        imageMimeType,
+        claimedBy: prev?.claimedBy,
+      });
+    }
+
+    for (const img of pendingImages) {
+      await savePrizeImageBlob(
+        existing.id,
+        img.prizeId,
+        img.filename,
+        img.buffer,
+        img.mimeType
+      );
+    }
+
+    return mutateQuizAtomic(existing.id, (quiz) => {
+      quiz.title = input.title.trim();
+      quiz.hostName = input.hostName.trim() || "익명의 출제자";
+      quiz.ogTitle = input.ogTitle.trim() || input.title.trim();
+      quiz.ogDescription =
+        input.ogDescription.trim() ||
+        `선착순 ${nextPrizes.length}명에게 선물이! 지금 바로 퀴즈에 도전하세요.`;
+      quiz.ogBadge = input.ogBadge.trim() || "🔥 선착순 퀴즈 이벤트";
+      quiz.themeId = input.themeId;
+      quiz.quizType = input.quizType;
+      quiz.question = input.question.trim();
+      quiz.chosungPrompt = input.chosungPrompt?.trim() || undefined;
+      quiz.choices = input.choices;
+      quiz.correctChoiceIndex = input.correctChoiceIndex;
+      quiz.acceptedAnswers = input.acceptedAnswers;
+      quiz.ignoreSpaces = input.ignoreSpaces;
+      quiz.ignoreCase = input.ignoreCase;
+      quiz.hints = input.hints.map((h) => h.trim()).filter(Boolean);
+      quiz.unlockHintOnWrong = input.unlockHintOnWrong;
+      quiz.blurPrizeTeaser = input.blurPrizeTeaser;
+      quiz.cooldownSeconds = input.cooldownSeconds;
+      quiz.maxAttemptsPerUser = input.maxAttemptsPerUser;
+      quiz.wrongMessages = input.wrongMessages.map((m) => m.trim()).filter(Boolean);
+      quiz.openAt = input.openAt || undefined;
+      quiz.distributionMode = input.distributionMode;
+      quiz.prizes = nextPrizes;
+
+      const remaining = nextPrizes.filter((p) => !p.claimedBy).length;
+      if (remaining > 0 && !quiz.closedManually) {
+        quiz.status = "OPEN";
+        quiz.closedAt = undefined;
+      }
+
+      return { changed: true, result: quiz };
+    });
   },
 
   async getPublicQuiz(

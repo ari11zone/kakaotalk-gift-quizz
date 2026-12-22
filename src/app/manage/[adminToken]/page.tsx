@@ -162,15 +162,27 @@ export default function ManageQuizPage() {
               <p className="mt-1 text-sm text-zinc-600">{quiz.question}</p>
             </div>
 
-            <Link
-              href={`/q/${quiz.id}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-3.5 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-50"
-            >
-              참여자 페이지 보기
-              <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
+            <div className="flex items-center gap-2">
+              {quiz.status === "OPEN" ? (
+                <Link
+                  href={`/create?edit=${encodeURIComponent(adminToken)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-800 hover:bg-sky-100"
+                >
+                  ✏️ 퀴즈 편집
+                </Link>
+              ) : null}
+              <Link
+                href={`/q/${quiz.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-3.5 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-50"
+              >
+                참여자 페이지 보기
+                <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">

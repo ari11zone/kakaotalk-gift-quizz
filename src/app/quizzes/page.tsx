@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Check,
+  Clock,
   CopyPlus,
   ExternalLink,
   Eye,
@@ -12,6 +13,7 @@ import {
   Gift,
   LayoutDashboard,
   Link2,
+  Pencil,
   Pin,
   PinOff,
   Plus,
@@ -22,7 +24,15 @@ import {
 import { QUIZ_THEMES } from "@/lib/presets";
 import { QuizListItem } from "@/lib/types";
 
-type FilterTab = "all" | "open" | "closed" | "pinned";
+type FilterTab = "all" | "scheduled" | "open" | "closed" | "pinned";
+
+function isScheduledQuiz(item: QuizListItem): boolean {
+  return Boolean(
+    item.status === "OPEN" &&
+      item.openAt &&
+      new Date(item.openAt).getTime() > Date.now()
+  );
+}
 
 const QUIZ_TYPE_LABEL: Record<string, string> = {
   text: "주관식",
@@ -124,7 +134,8 @@ export default function QuizListPage() {
   const counts = useMemo(() => {
     return {
       all: quizzes.length,
-      open: quizzes.filter((q) => q.status === "OPEN").length,
+      scheduled: quizzes.filter((q) => isScheduledQuiz(q)).length,
+      open: quizzes.filter((q) => q.status === "OPEN" && !isScheduledQuiz(q)).length,
       closed: quizzes.filter((q) => q.status === "CLOSED").length,
       pinned: quizzes.filter((q) => q.pinned).length,
     };
@@ -133,7 +144,9 @@ export default function QuizListPage() {
   const filteredQuizzes = useMemo(() => {
     const q = search.trim().toLowerCase();
     return quizzes.filter((item) => {
-      if (filter === "open" && item.status !== "OPEN") return false;
+      if (filter === "scheduled" && !isScheduledQuiz(item)) return false;
+      if (filter === "open" && (item.status !== "OPEN" || isScheduledQuiz(item)))
+        return false;
       if (filter === "closed" && item.status !== "CLOSED") return false;
       if (filter === "pinned" && !item.pinned) return false;
       if (q) {
@@ -192,6 +205,7 @@ export default function QuizListPage() {
             {(
               [
                 { id: "all", label: `전체 (${counts.all})` },
+                { id: "scheduled", label: `⏰ 예약됨 (${counts.scheduled})` },
                 { id: "open", label: `진행 중 (${counts.open})` },
                 { id: "closed", label: `마감됨 (${counts.closed})` },
                 { id: "pinned", label: `📌 고정됨 (${counts.pinned})` },
@@ -261,6 +275,8 @@ export default function QuizListPage() {
             {filteredQuizzes.map((item) => {
               const theme = QUIZ_THEMES[item.themeId] ?? QUIZ_THEMES.kakao;
               const isBusy = busyId === item.id;
+              const scheduled = isScheduledQuiz(item);
+              const canEdit = item.status === "OPEN";
 
               return (
                 <article
@@ -284,15 +300,29 @@ export default function QuizListPage() {
                               고정됨
                             </span>
                           ) : null}
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${
-                              item.status === "OPEN"
-                                ? "bg-emerald-100 text-emerald-700"
-                                : "bg-zinc-900 text-white"
-                            }`}
-                          >
-                            {item.status === "OPEN" ? "● 진행 중" : "🏁 마감됨"}
-                          </span>
+                          {scheduled ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-black text-sky-800">
+                              <Clock className="h-3 w-3" />
+                              예약됨 (
+                              {new Date(item.openAt!).toLocaleString("ko-KR", {
+                                month: "numeric",
+                                day: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                              )
+                            </span>
+                          ) : (
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${
+                                item.status === "OPEN"
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : "bg-zinc-900 text-white"
+                              }`}
+                            >
+                              {item.status === "OPEN" ? "● 진행 중" : "🏁 마감됨"}
+                            </span>
+                          )}
                           <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-bold text-zinc-600">
                             {QUIZ_TYPE_LABEL[item.quizType] ?? item.quizType}
                           </span>
@@ -340,15 +370,50 @@ export default function QuizListPage() {
                           )}
                         </button>
 
+                        {canEdit ? (
+                          <Link
+                            href={`/create?edit=${encodeURIComponent(item.adminToken)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={
+                              scheduled
+                                ? "예약된 퀴즈 내용 편집하기"
+                                : "퀴즈 내용 편집하기 (기존 링크 유지)"
+                            }
+                            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                              scheduled
+                                ? "border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100"
+                                : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
+                            }`}
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-sky-600" />
+                            편집
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              showToast(
+                                "마감된 퀴즈는 편집할 수 없어요. '복사' 버튼으로 새 퀴즈를 만들어 보세요!"
+                              )
+                            }
+                            title="마감된 퀴즈는 편집 불가 (복사 버튼 이용)"
+                            className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-100 px-2.5 py-1.5 text-xs font-bold text-zinc-400 cursor-not-allowed"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            편집
+                          </button>
+                        )}
+
                         <Link
                           href={`/create?copyFrom=${encodeURIComponent(item.adminToken)}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          title="이 퀴즈 내용을 불러와 수정 후 새 퀴즈로 만들기"
+                          title="이 퀴즈를 복사해서 새로운 퀴즈 만들기"
                           className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition"
                         >
                           <CopyPlus className="h-3.5 w-3.5 text-violet-600" />
-                          복사·편집
+                          복사
                         </Link>
 
                         <button

@@ -79,6 +79,7 @@ export interface QuizListItem {
   totalPrizes: number;
   remainingPrizes: number;
   status: "OPEN" | "CLOSED";
+  openAt?: string;
   pinned: boolean;
   pinnedAt?: string;
   createdAt: string;

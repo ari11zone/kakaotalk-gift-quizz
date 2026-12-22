@@ -49,12 +49,26 @@ interface CreatedQuizResult {
   managePath: string;
 }
 
+function toDatetimeLocalValue(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
 function CreateQuizContent() {
   const searchParams = useSearchParams();
-  const copyFromToken = searchParams.get("copyFrom");
+  const editToken = searchParams.get("edit");
+  const copyFromToken = editToken ? null : searchParams.get("copyFrom");
+  const sourceToken = editToken || copyFromToken;
+  const isEditMode = Boolean(editToken);
 
-  const [copiedFromTitle, setCopiedFromTitle] = useState<string | null>(null);
-  const [loadingCopy, setLoadingCopy] = useState(Boolean(copyFromToken));
+  const [loadedQuizTitle, setLoadedQuizTitle] = useState<string | null>(null);
+  const [isLoadedScheduled, setIsLoadedScheduled] = useState(false);
+  const [loadingSource, setLoadingSource] = useState(Boolean(sourceToken));
   const [title, setTitle] = useState("");
   const [hostName, setHostName] = useState("");
   const [themeId, setThemeId] = useState<ThemeId>("kakao");
@@ -109,26 +123,45 @@ function CreateQuizContent() {
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedQuizResult | null>(null);
 
-  // Pre-fill form when copying from an existing quiz (?copyFrom=adminToken)
+  // Pre-fill form when editing (?edit=adminToken) or copying (?copyFrom=adminToken)
   useEffect(() => {
-    if (!copyFromToken) {
-      setLoadingCopy(false);
+    if (!sourceToken) {
+      setLoadingSource(false);
       return;
     }
     let cancelled = false;
-    setLoadingCopy(true);
-    fetch(`/api/manage/${encodeURIComponent(copyFromToken)}`, { cache: "no-store" })
+    setLoadingSource(true);
+    fetch(`/api/manage/${encodeURIComponent(sourceToken)}`, { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (cancelled) return;
         if (!data.quiz) {
-          setError("복사할 퀴즈를 불러올 수 없습니다.");
+          setError(
+            isEditMode
+              ? "편집할 퀴즈를 불러올 수 없습니다."
+              : "복사할 퀴즈를 불러올 수 없습니다."
+          );
           return;
         }
         const q = data.quiz as Quiz;
-        const baseTitle = q.title.replace(/\s*\(복사본\)$/, "");
-        setCopiedFromTitle(q.title);
-        setTitle(`${baseTitle} (복사본)`);
+        setLoadedQuizTitle(q.title);
+        setIsLoadedScheduled(
+          Boolean(q.openAt && new Date(q.openAt).getTime() > Date.now())
+        );
+
+        if (isEditMode) {
+          setTitle(q.title);
+          setOgTitle(q.ogTitle || q.title);
+          setOpenAt(toDatetimeLocalValue(q.openAt));
+        } else {
+          const baseTitle = q.title.replace(/\s*\(복사본\)$/, "");
+          setTitle(`${baseTitle} (복사본)`);
+          setOgTitle(
+            `${(q.ogTitle || q.title).replace(/\s*\(복사본\)$/, "")} (복사본)`
+          );
+          setOpenAt("");
+        }
+
         setHostName(q.hostName || "");
         setThemeId(q.themeId);
         setQuizType(q.quizType);
@@ -152,34 +185,39 @@ function CreateQuizContent() {
         }
         setDistributionMode(q.distributionMode);
         setOgBadge(q.ogBadge || OG_BADGE_PRESETS[0]);
-        setOgTitle(`${(q.ogTitle || q.title).replace(/\s*\(복사본\)$/, "")} (복사본)`);
         setOgDescription(q.ogDescription || "");
         setPrizes(
           q.prizes.map((p, idx) => ({
-            localId: `copy-prize-${idx}-${Date.now()}`,
-            sourcePrizeId: p.imageFilename ? p.id : undefined,
+            localId: `loaded-prize-${idx}-${Date.now()}`,
+            sourcePrizeId: isEditMode
+              ? p.id
+              : p.imageFilename
+              ? p.id
+              : undefined,
             rankLabel: p.rankLabel,
             title: p.title,
             code: p.code || "",
             message: p.message || "",
             file: null,
             previewUrl: p.imageFilename
-              ? `/api/manage/${encodeURIComponent(copyFromToken)}/prize-image?prizeId=${encodeURIComponent(p.id)}`
+              ? `/api/manage/${encodeURIComponent(sourceToken)}/prize-image?prizeId=${encodeURIComponent(p.id)}`
               : null,
           }))
         );
       })
       .catch(() => {
-        if (!cancelled) setError("복사할 퀴즈를 불러오는 중 오류가 발생했습니다.");
+        if (!cancelled) {
+          setError("퀴즈 정보를 불러오는 중 오류가 발생했습니다.");
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoadingCopy(false);
+        if (!cancelled) setLoadingSource(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [copyFromToken]);
+  }, [isEditMode, sourceToken]);
 
   const addPrize = () => {
     const nextIdx = prizes.length + 1;
@@ -341,14 +379,20 @@ function CreateQuizContent() {
         }
       });
 
-      const res = await fetch("/api/quizzes", {
-        method: "POST",
+      const endpoint = isEditMode
+        ? `/api/manage/${encodeURIComponent(editToken!)}`
+        : "/api/quizzes";
+      const res = await fetch(endpoint, {
+        method: isEditMode ? "PUT" : "POST",
         body: formData,
       });
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "퀴즈 생성에 실패했습니다.");
+        setError(
+          data.error ||
+            (isEditMode ? "퀴즈 수정에 실패했습니다." : "퀴즈 생성에 실패했습니다.")
+        );
         return;
       }
 
@@ -379,10 +423,12 @@ function CreateQuizContent() {
               <CheckCircle2 className="h-9 w-9 text-[#3C1E1E]" />
             </div>
             <h1 className="mt-4 text-2xl font-black text-zinc-900">
-              퀴즈가 완성되었어요! 🎉
+              {isEditMode ? "퀴즈 수정이 완료되었어요! ✅" : "퀴즈가 완성되었어요! 🎉"}
             </h1>
             <p className="mt-2 text-sm text-zinc-600">
-              이제 카카오톡 채팅방에 링크를 공유하고 친구들의 반응을 구경해 보세요!
+              {isEditMode
+                ? "기존 공유 링크는 그대로 유지되며 변경된 내용이 즉시 반영되었습니다."
+                : "이제 카카오톡 채팅방에 링크를 공유하고 친구들의 반응을 구경해 보세요!"}
             </p>
 
             <div className="mt-6">
@@ -476,7 +522,7 @@ function CreateQuizContent() {
             홈으로
           </Link>
           <h1 className="text-sm font-black text-zinc-900">
-            🎁 카톡 경품 퀴즈 만들기
+            {isEditMode ? "✏️ 카톡 경품 퀴즈 편집" : "🎁 카톡 경품 퀴즈 만들기"}
           </h1>
           <Link
             href="/quizzes"
@@ -495,13 +541,19 @@ function CreateQuizContent() {
       >
         {/* Left: Main Form */}
         <div className="space-y-6 lg:col-span-7">
-          {loadingCopy ? (
+          {loadingSource ? (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
-              📋 기존 퀴즈 내용을 불러오는 중입니다...
+              📋 퀴즈 내용을 불러오는 중입니다...
             </div>
-          ) : copiedFromTitle ? (
+          ) : isEditMode && loadedQuizTitle ? (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900">
+              {isLoadedScheduled
+                ? `⏰ 예약 대기 중인 "${loadedQuizTitle}" 퀴즈를 편집 중입니다! 오픈 전까지 언제든 자유롭게 수정·저장할 수 있어요.`
+                : `✏️ "${loadedQuizTitle}" 퀴즈를 편집 중입니다. 저장해도 기존 공유 링크는 그대로 유지됩니다.`}
+            </div>
+          ) : loadedQuizTitle ? (
             <div className="rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-xs font-bold text-violet-900">
-              📋 &ldquo;{copiedFromTitle}&rdquo; 퀴즈를 복사해 불러왔어요! 원하는 부분만 수정한 뒤 아래 버튼으로 새 퀴즈를 등록해 보세요.
+              📋 &ldquo;{loadedQuizTitle}&rdquo; 퀴즈를 복사해 불러왔어요! 원하는 부분만 수정한 뒤 아래 버튼으로 새 퀴즈를 등록해 보세요.
             </div>
           ) : null}
 
@@ -1225,7 +1277,13 @@ function CreateQuizContent() {
                 className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FEE500] px-6 py-4 text-base font-black text-[#191919] shadow-md shadow-amber-200/70 transition hover:bg-[#F5DC00] disabled:opacity-60 cursor-pointer"
               >
                 <Sparkles className="h-5 w-5" />
-                {submitting ? "퀴즈 생성 중..." : "퀴즈 만들고 공유 링크 받기"}
+                {submitting
+                  ? isEditMode
+                    ? "수정 내용 저장 중..."
+                    : "퀴즈 생성 중..."
+                  : isEditMode
+                  ? "수정 내용 저장하기"
+                  : "퀴즈 만들고 공유 링크 받기"}
               </button>
             </section>
           </div>
